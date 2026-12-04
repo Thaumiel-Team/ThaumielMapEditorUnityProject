@@ -101,6 +101,7 @@ namespace Assets.Scripts.Tools.Editor
                 _host = Selection.activeGameObject;
                 SceneView.RepaintAll();
             }
+            
             GUI.enabled = true;
             EditorGUILayout.EndHorizontal();
 

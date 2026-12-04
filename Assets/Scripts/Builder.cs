@@ -14,6 +14,8 @@ using UnityEngine.SceneManagement;
 using CompressionLevel = System.IO.Compression.CompressionLevel;
 using Assets.Scripts.Components.Objects;
 using Assets.Scripts.Binary;
+using Assets.Scripts.Enums;
+using Assets.Scripts.Tools.CubeToQuad;
 using Debug = UnityEngine.Debug;
 
 namespace Assets.Scripts
@@ -37,28 +39,6 @@ namespace Assets.Scripts
             Color.red,
             Color.white
         };
-
-        [SerializeField]
-        internal ServerSide server;
-
-        private void Awake()
-        {
-            server = GetComponentInChildren<ServerSide>();
-            if (server != null)
-                return;
-
-            GameObject obj = new("ServerSideObjects");
-            obj.transform.SetParent(transform);
-            server = obj.AddComponent<ServerSide>();
-        }
-
-        private void LateUpdate()
-        {
-            if (server == null)
-                return;
-
-            server.transform.SetPositionAndRotation(transform.position, transform.rotation);
-        }
 
         private void OnDrawGizmosSelected()
         {
@@ -160,25 +140,61 @@ namespace Assets.Scripts
             ServerSide serverSide = GetComponentInChildren<ServerSide>();
             Dictionary<string, string> animationBundles = BuildAnimationBundles(directoryPath);
 
-            foreach (ObjectBase block in GetComponentsInChildren<ObjectBase>())
+            ObjectBase[] blocks = GetComponentsInChildren<ObjectBase>();
+            Transform[] transforms = GetComponentsInChildren<Transform>();
+            HashSet<int> usedObjectIds = new(transforms.Length + 1);
+            foreach (Transform child in transforms)
+                usedObjectIds.Add(child.gameObject.GetInstanceID());
+
+            usedObjectIds.Add(transform.gameObject.GetInstanceID());
+
+            int nextSyntheticId = int.MinValue;
+            int NewSyntheticId()
             {
-                bool isServerSide = serverSide != null && block.transform.IsChildOf(serverSide.transform);
+                while (usedObjectIds.Contains(nextSyntheticId))
+                    nextSyntheticId++;
+
+                int id = nextSyntheticId++;
+                usedObjectIds.Add(id);
+                return id;
+            }
+
+            foreach (ObjectBase block in blocks)
+            {
+                bool isServerSide = block.TryGetComponent(out ServerSide _) || (serverSide != null && block.transform.IsChildOf(serverSide.transform));
                 bool hasAnimator = block.TryGetComponent(out Animator animator) && animator.runtimeAnimatorController != null;
+                bool hasTool = block.TryGetComponent(out ToolBase _);
 
                 if (hasAnimator)
                 {
                     RuntimeAnimatorController runtimeAnimatorController = animator.runtimeAnimatorController;
                     string controllerPath = AssetDatabase.GetAssetPath(runtimeAnimatorController);
-
                     block.AnimatorName = animationBundles.TryGetValue(controllerPath, out string animatorName) ? animatorName : runtimeAnimatorController.name;
                 }
                 else
                     block.AnimatorName = string.Empty;
 
-                block.ServerSide = isServerSide || hasAnimator;
+                block.ServerSide = isServerSide || hasAnimator || hasTool;
                 block.Compile(transform);
 
-                YamlCustomObject customObject = new()
+                List<YamlCustomObject> target = block.ServerSide ? serverObjects : objects;
+
+                if (block is PrimitiveObject primitive && primitive.PrimitiveType == PrimitiveType.Cube && primitive.ConvertCubeToQuads)
+                {
+                    CubeFaces selectedFaces = primitive.CubeQuadFaces & CubeFaces.All;
+                    if (selectedFaces == CubeFaces.None)
+                    {
+                        Debug.LogWarning($"[Builder] Cube '{primitive.Name}' is marked for quad conversion but has no faces selected. Exporting it as a Cube.");
+                    }
+                    else
+                    {
+                        bool needsAnchor = hasAnimator || hasTool || HasObjectChildren(primitive);
+                        CompileCubeAsQuads(primitive, needsAnchor, target, NewSyntheticId, selectedFaces);
+                        continue;
+                    }
+                }
+
+                target.Add(new YamlCustomObject
                 {
                     ObjectId = block.ObjectId,
                     ParentId = block.ParentId,
@@ -192,17 +208,87 @@ namespace Assets.Scripts
                     AnimatorName = block.AnimatorName ?? string.Empty,
                     Values = block.Properties,
                     Tools = CompileTools(block)
-                };
-
-                if (isServerSide || hasAnimator)
-                {
-                    serverObjects.Add(customObject);
-                }
-                else
-                    objects.Add(customObject);
+                });
             }
 
             return (objects, serverObjects);
+        }
+
+        private static bool HasObjectChildren(PrimitiveObject primitive)
+        {
+            foreach (Transform child in primitive.transform)
+            {
+                if (child.TryGetComponent(out ObjectBase _))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void CompileCubeAsQuads(PrimitiveObject cube, bool needsAnchor, List<YamlCustomObject> target, Func<int> newSyntheticId, CubeFaces faces)
+        {
+            int parentId = cube.ParentId;
+
+            if (needsAnchor)
+            {
+                target.Add(new YamlCustomObject
+                {
+                    ObjectId = cube.ObjectId,
+                    ParentId = cube.ParentId,
+                    Name = cube.Name,
+                    Position = cube.Position,
+                    Rotation = cube.Rotation,
+                    Scale = cube.Scale,
+                    IsStatic = cube.Static,
+                    MovementSmoothing = cube.MovementSmoothing,
+                    ObjectType = ObjectType.GameObject,
+                    AnimatorName = cube.AnimatorName ?? string.Empty,
+                    Values = new Dictionary<string, object>(),
+                    Tools = CompileTools(cube)
+                });
+
+                parentId = cube.ObjectId;
+            }
+
+            bool firstQuad = true;
+            foreach (CubeFaceInfo face in CubeFaceUtility.Enumerate(faces))
+            {
+                Vector3 position;
+                Vector3 rotation;
+                Vector3 scale;
+                if (needsAnchor)
+                {
+                    (position, rotation, scale) = CubeFaceUtility.GetQuadTransformUnderCubeAnchor(face);
+                }
+                else
+                    (position, rotation, scale) = CubeFaceUtility.GetQuadTransform(cube.transform, face);
+
+                Dictionary<string, object> values = cube.Properties != null
+                    ? new Dictionary<string, object>(cube.Properties)
+                    : new Dictionary<string, object>();
+
+                values["PrimitiveType"] = PrimitiveType.Quad;
+
+                int objectId = !needsAnchor && firstQuad ? cube.ObjectId : newSyntheticId();
+
+                target.Add(new YamlCustomObject
+                {
+                    ObjectId = objectId,
+                    ParentId = parentId,
+                    Name = $"{cube.Name} [{face.ShortName}]",
+                    Position = position,
+                    Rotation = rotation,
+                    Scale = scale,
+                    IsStatic = cube.Static,
+                    MovementSmoothing = cube.MovementSmoothing,
+                    ObjectType = ObjectType.Primitive,
+                    AnimatorName = string.Empty,
+                    Values = values,
+                    Tools = new List<YamlTool>()
+                });
+
+                firstQuad = false;
+            }
         }
 
         private Dictionary<string, string> BuildAnimationBundles(string directoryPath)
