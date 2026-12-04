@@ -198,10 +198,27 @@ namespace Assets.Scripts
         private static YamlSchematic LoadSchematic(string path)
         {
             if (string.Equals(Path.GetExtension(path), ".bin", StringComparison.OrdinalIgnoreCase))
-                return BinarySerializer.DeserializeFromFile<YamlSchematic>(path) ?? throw new InvalidDataException($"Binary schematic '{path}' is empty.");
+            {
+                byte[] bytes = File.ReadAllBytes(path);
+                YamlSchematic schematic = BinarySerializer.Deserialize<YamlSchematic>(bytes) ?? throw new InvalidDataException($"Binary schematic '{path}' is empty.");
 
-            string yaml = File.ReadAllText(path);
-            return YamlParser.Deserializer.Deserialize<YamlSchematic>(yaml);
+                if (BinarySerializer.IsLegacyFormat(bytes))
+                {
+                    try
+                    {
+                        BinarySerializer.SerializeToFile(path, schematic);
+                        Debug.Log($"[Decompiler] Converted '{path}' to the new binary format.");
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"[Decompiler] Failed to convert '{path}' to the new binary format: {ex.Message}");
+                    }
+                }
+
+                return schematic;
+            }
+
+            return YamlParser.Deserializer.Deserialize<YamlSchematic>(File.ReadAllText(path));
         }
 
         private static void RestoreAnimator(GameObject instance, ObjectBase block, string animatorName, string schematicFileName, string bundleDir, Dictionary<string, AssetBundle> bundleCache)

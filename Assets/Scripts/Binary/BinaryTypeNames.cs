@@ -13,15 +13,35 @@ namespace Assets.Scripts.Binary
     {
         private static readonly ConcurrentDictionary<Type, string> NameCache = new();
         private static readonly ConcurrentDictionary<string, Type> Registered = new(StringComparer.Ordinal);
-        private static readonly ConcurrentDictionary<string, Type?> ResolveCache = new(StringComparer.Ordinal);
+        private static readonly ConcurrentDictionary<string, Type> ResolveCache = new(StringComparer.Ordinal);
+        private static readonly ConcurrentDictionary<string, byte> MissCache = new(StringComparer.Ordinal);
         private static Dictionary<string, List<Type>>? _index;
         private static readonly object IndexLock = new();
+        private static int _indexedAssemblyCount = -1;
+
+        static BinaryTypeNames()
+        {
+            Registered["Object"] = typeof(object);
+            NameCache[typeof(object)] = "Object";
+        }
 
         public static void Register(Type type, string alias)
         {
             Registered[alias] = type;
             NameCache[type] = alias;
             ResolveCache.Clear();
+            MissCache.Clear();
+        }
+
+        public static void Refresh()
+        {
+            lock (IndexLock)
+            {
+                _index = null;
+                _indexedAssemblyCount = -1;
+                ResolveCache.Clear();
+                MissCache.Clear();
+            }
         }
 
         public static string GetName(Type type) =>
@@ -38,7 +58,7 @@ namespace Assets.Scripts.Binary
                 int tick = name.IndexOf('`');
                 if (tick >= 0)
                     name = name.Substring(0, tick);
-                    
+
                 return name + "<" + string.Join(",", t.GetGenericArguments().Select(GetName)) + ">";
             }
 
@@ -47,20 +67,50 @@ namespace Assets.Scripts.Binary
 
         public static Type? Resolve(string name)
         {
-            return ResolveCache.GetOrAdd(name, n =>
+            if (ResolveCache.TryGetValue(name, out Type? cached))
+                return cached;
+
+            if (MissCache.ContainsKey(name))
             {
-                if (n.Contains(", ") || n.Contains('.'))
+                if (!TryRefreshIndexForNewAssemblies())
+                    return null;
+            }
+
+            Type? resolved = ResolveCore(name);
+            if (resolved is not null)
+            {
+                ResolveCache.TryAdd(name, resolved);
+                return resolved;
+            }
+
+            if (TryRefreshIndexForNewAssemblies())
+            {
+                resolved = ResolveCore(name);
+                if (resolved is not null)
                 {
-                    Type? legacy = Type.GetType(n, throwOnError: false);
-                    if (legacy is not null)
-                        return legacy;
-
-                    n = StripLegacy(n);
+                    ResolveCache.TryAdd(name, resolved);
+                    return resolved;
                 }
+            }
 
-                int pos = 0;
-                return Parse(n, ref pos);
-            });
+            MissCache.TryAdd(name, 0);
+            return null;
+        }
+
+        private static Type? ResolveCore(string name)
+        {
+            string n = name;
+            if (n.Contains(", ") || n.Contains('.'))
+            {
+                Type? legacy = Type.GetType(n, throwOnError: false);
+                if (legacy is not null)
+                    return legacy;
+
+                n = StripLegacy(n);
+            }
+
+            int pos = 0;
+            return Parse(n, ref pos);
         }
 
         private static string StripLegacy(string s)
@@ -69,8 +119,7 @@ namespace Assets.Scripts.Binary
             if (comma >= 0 && !s.Contains('<'))
                 s = s.Substring(0, comma);
 
-            int dot = Math.Max(s.LastIndexOf('.'), s.LastIndexOf('+'));
-            return dot >= 0 ? s.Substring(dot + 1) : s;
+            return s.Trim();
         }
 
         private static Type? Parse(string s, ref int pos)
@@ -128,22 +177,57 @@ namespace Assets.Scripts.Binary
             if (Registered.TryGetValue(key, out Type? reg))
                 return reg;
 
-            Dictionary<string, List<Type>>? index = _index;
-            if (index is null)
-            {
-                lock (IndexLock)
-                {
-                    index = _index ??= BuildIndex();
-                }
-            }
+            Dictionary<string, List<Type>> index = GetIndex();
 
-            if (!index.TryGetValue(key, out var list))
-                return null;
+            if (!index.TryGetValue(key, out List<Type>? list))
+            {
+                int dot = Math.Max(key.LastIndexOf('.'), key.LastIndexOf('+'));
+                if (dot < 0 || !index.TryGetValue(key.Substring(dot + 1), out list))
+                    return null;
+            }
 
             if (list.Count > 1)
                 Debug.LogWarning($"Ambiguous binary type name '{key}'. Use BinaryTypeNames.Register.");
 
             return list[0];
+        }
+
+        private static Dictionary<string, List<Type>> GetIndex()
+        {
+            Dictionary<string, List<Type>>? index = _index;
+            if (index is not null)
+                return index;
+
+            lock (IndexLock)
+            {
+                if (_index is null)
+                {
+                    _index = BuildIndex();
+                    _indexedAssemblyCount = AppDomain.CurrentDomain.GetAssemblies().Length;
+                }
+
+                return _index;
+            }
+        }
+
+        private static bool TryRefreshIndexForNewAssemblies()
+        {
+            int count = AppDomain.CurrentDomain.GetAssemblies().Length;
+            if (count == _indexedAssemblyCount)
+                return false;
+
+            lock (IndexLock)
+            {
+                count = AppDomain.CurrentDomain.GetAssemblies().Length;
+                if (count == _indexedAssemblyCount)
+                    return false;
+
+                _index = BuildIndex();
+                _indexedAssemblyCount = count;
+                ResolveCache.Clear();
+                MissCache.Clear();
+                return true;
+            }
         }
 
         private static Dictionary<string, List<Type>> BuildIndex()
@@ -173,13 +257,20 @@ namespace Assets.Scripts.Binary
 
                 foreach (Type t in types)
                 {
-                    if (!map.TryGetValue(t.Name, out var l))
-                        map[t.Name] = l = new();
-                        
-                    l.Add(t);
+                    Add(map, t.Name, t);
+                    if (!string.IsNullOrEmpty(t.FullName) && !string.Equals(t.FullName, t.Name, StringComparison.Ordinal))
+                        Add(map, t.FullName!, t);
                 }
             }
             return map;
+        }
+
+        private static void Add(Dictionary<string, List<Type>> map, string key, Type type)
+        {
+            if (!map.TryGetValue(key, out var list))
+                map[key] = list = new();
+
+            list.Add(type);
         }
     }
 }
