@@ -7,7 +7,6 @@ using Assets.Scripts.Components.Tools;
 using Assets.Scripts.Binary;
 using Assets.Scripts.Enums;
 using Assets.Scripts.Yaml;
-using Unity.VisualScripting;
 using UnityEditor;
 using UnityEngine;
 using PhysicsTool = Assets.Scripts.Components.Tools.Physics;
@@ -98,7 +97,7 @@ namespace Assets.Scripts
                     parent = mappedParent;
                 }
                 else
-                    parent = builder.server.gameObject.transform;
+                    parent = builder.gameObject.transform;
 
                 instance.transform.SetParent(parent, true);
 

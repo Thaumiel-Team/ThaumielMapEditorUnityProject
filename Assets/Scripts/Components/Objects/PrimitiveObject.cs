@@ -20,6 +20,13 @@ namespace Assets.Scripts.Components.Objects
         [Tooltip("Flags that control visibility and collision.")]
         public PrimitiveFlags PrimitiveFlags = PrimitiveFlags.Visible | PrimitiveFlags.Collidable;
 
+        [Header("Cube to Quad Conversion")]
+        [Tooltip("When enabled, this Cube is exported as one Quad primitive per selected face. The scene object stays a Cube.")]
+        public bool ConvertCubeToQuads;
+
+        [Tooltip("Which faces of this Cube are exported when Cube to Quad Conversion is enabled.")]
+        public CubeFaces CubeQuadFaces = CubeFaces.All;
+
         public override ObjectType ObjectType => ObjectType.Primitive;
 
         private MeshRenderer _meshRenderer;
