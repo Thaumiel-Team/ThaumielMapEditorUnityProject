@@ -417,7 +417,7 @@ namespace Assets.Scripts
             {
                 LockerType.Pedestal => LoadPartPrefab("Lockers/SCP Pedestal.prefab"),
                 LockerType.LargeGun => LoadPartPrefab("Lockers/Large Locker.prefab"),
-                LockerType.RifleRack => LoadPartPrefab("Lockers/Locker.prefab"),
+                LockerType.RifleRack => LoadPartPrefab("Lockers/Rifle Rack.prefab"),
                 LockerType.Misc => LoadPartPrefab("Lockers/Locker.prefab"),
                 LockerType.Medkit => LoadPartPrefab("Lockers/MedKit.prefab"),
                 LockerType.Adrenaline => LoadPartPrefab("Lockers/Adrenaline Medkit Locker.prefab"),
