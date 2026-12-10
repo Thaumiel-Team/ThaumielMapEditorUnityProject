@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System;
 using System.Linq;
 using Assets.Scripts.Enums;
 using Assets.Scripts.Lockers;
@@ -91,9 +92,35 @@ namespace Assets.Scripts.Components.Objects
 
     public abstract class LockerObject : ObjectBase
     {
+        private PrefabId id;
+
         [Header("Locker Settings")]
         [HideInInspector]
         public virtual LockerType LockerType { get; set; }
+
+        private PersonnelLockerType personnelType = PersonnelLockerType.None;
+        public PersonnelLockerType PersonnelType
+        {
+            get => personnelType;
+            set
+            {
+                if (LockerType != LockerType.PersonnelLocker)
+                {
+                    personnelType = PersonnelLockerType.None;
+                    return;
+                }
+
+                string clean = id.PrefabName.Replace(" Personnel Locker", "");
+                if (Enum.TryParse(clean, true, out PersonnelLockerType parsedType))
+                    personnelType = parsedType;
+            }
+        }
+
+        private void Awake()
+        {
+            if (!TryGetComponent(out id))
+                return;
+        }
 
         [Tooltip("The chambers contained within this locker.")]
         [SerializeField, HideInInspector]
@@ -150,7 +177,8 @@ namespace Assets.Scripts.Components.Objects
             Properties = new()
             {
                 ["LockerType"] = LockerType,
-                ["Chambers"] = Chambers
+                ["Chambers"] = Chambers,
+                ["PersonnelType"] = PersonnelType
             };
         }
 
@@ -160,6 +188,7 @@ namespace Assets.Scripts.Components.Objects
 
             LockerType = Properties.TryGetValue("LockerType", out object lockerType) ? YamlHelpers.ParseEnum<LockerType>(lockerType) : default;
             Chambers = Properties.TryGetValue("Chambers", out object chambers) && chambers is object[] chamberList ? chamberList.Select(c => YamlHelpers.ParseChamber(c)).ToArray() : new LockerChamber[9];
+            PersonnelType = Properties.TryGetValue("PersonnelType", out object type) ? YamlHelpers.ParseEnum<PersonnelLockerType>(type) : default;
         }
     }
 }

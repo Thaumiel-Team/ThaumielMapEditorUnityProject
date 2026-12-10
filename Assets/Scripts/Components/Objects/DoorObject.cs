@@ -8,7 +8,6 @@ namespace Assets.Scripts.Components.Objects
 {
     public class DoorObject : ObjectBase
     {
-        [HideInInspector]
         public DoorType DoorType;
 
         [Header("Door Settings")]

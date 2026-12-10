@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using Assets.Scripts.Enums;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -12,7 +13,7 @@ namespace Assets.Scripts.Yaml
         public Vector3 Bounds { get; set; }
         
         [field: SerializeField]
-        public List<PrimitiveType> Primitives { get; set; }
+        public List<PrimitiveToyType> Primitives { get; set; }
     }
 }
 #endif

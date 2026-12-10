@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System.Collections.Generic;
 using Assets.Scripts.Enums;
 using Assets.Scripts.Yaml;
 using UnityEditor;
@@ -15,18 +16,19 @@ namespace Assets.Scripts.Components.Objects
 
         [HideInInspector]
         [Tooltip("The type of primitive mesh to use.")]
-        public PrimitiveType PrimitiveType;
+        public PrimitiveToyType PrimitiveType;
 
         [Tooltip("Flags that control visibility and collision.")]
         public PrimitiveFlags PrimitiveFlags = PrimitiveFlags.Visible | PrimitiveFlags.Collidable;
 
-        [Header("Cube to Quad Conversion")]
-        [Tooltip("When enabled, this Cube is exported as one Quad primitive per selected face. The scene object stays a Cube.")]
+        [Header("Primitive to Quad Conversion")]
+        [Tooltip("When enabled, the faces selected in the Cube to Quad tool are exported as Quad primitives. The scene object keeps its original mesh.")]
         public bool ConvertCubeToQuads;
 
-        [Tooltip("Which faces of this Cube are exported when Cube to Quad Conversion is enabled.")]
-        public CubeFaces CubeQuadFaces = CubeFaces.All;
-
+        [HideInInspector]
+        [Tooltip("Indices of this primitive's mesh faces that are exported as Quads. Managed by the Cube to Quad tool.")]
+        public List<int> QuadMeshFaces = new();
+        
         public override ObjectType ObjectType => ObjectType.Primitive;
 
         private MeshRenderer _meshRenderer;
@@ -86,7 +88,7 @@ namespace Assets.Scripts.Components.Objects
             base.Decompile(root);
 
             Color = Properties.TryGetValue("Color", out object color) ? YamlHelpers.ParseColor(color) : default;
-            PrimitiveType = Properties.TryGetValue("PrimitiveType", out object primitiveType) ? YamlHelpers.ParseEnum<PrimitiveType>(primitiveType) : default;
+            PrimitiveType = Properties.TryGetValue("PrimitiveType", out object primitiveType) ? YamlHelpers.ParseEnum<PrimitiveToyType>(primitiveType) : default;
             PrimitiveFlags = Properties.TryGetValue("PrimitiveFlags", out object primitiveFlags) ? YamlHelpers.ParseEnum<PrimitiveFlags>(primitiveFlags) : default;
         }
 

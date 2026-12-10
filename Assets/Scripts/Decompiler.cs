@@ -336,6 +336,10 @@ namespace Assets.Scripts
                 ObjectType.PlayerSpawnPoint => LoadPartPrefab("Player Spawn Point.prefab"),
                 ObjectType.RagdollSpawner => LoadPartPrefab("Ragdoll Spawner.prefab"),
                 ObjectType.CullingParent => LoadPartPrefab("CullableParent.prefab"),
+                ObjectType.Tesla => LoadPartPrefab("Tesla.prefab"),
+                ObjectType.BarbedWire => LoadPartPrefab("Barbed Wire.prefab"),
+                ObjectType.Phone => LoadPartPrefab("Phone.prefab"),
+                ObjectType.Generator => LoadPartPrefab("Generator.prefab"),
                 _ => null
             };
         }
@@ -345,14 +349,18 @@ namespace Assets.Scripts
             if (!obj.Values.TryGetValue("PrimitiveType", out object primitiveType))
                 return null;
 
-            return Enum.Parse<PrimitiveType>(Convert.ToString(primitiveType)) switch
+            return Enum.Parse<PrimitiveToyType>(Convert.ToString(primitiveType)) switch
             {
-                PrimitiveType.Sphere => LoadPartPrefab("Primitives/Sphere.prefab"),
-                PrimitiveType.Cube => LoadPartPrefab("Primitives/Cube.prefab"),
-                PrimitiveType.Cylinder => LoadPartPrefab("Primitives/Cylinder.prefab"),
-                PrimitiveType.Capsule => LoadPartPrefab("Primitives/Capsule.prefab"),
-                PrimitiveType.Plane => LoadPartPrefab("Primitives/Plane.prefab"),
-                PrimitiveType.Quad => LoadPartPrefab("Primitives/Quad.prefab"),
+                PrimitiveToyType.Sphere => LoadPartPrefab("Primitives/Sphere.prefab"),
+                PrimitiveToyType.Cube => LoadPartPrefab("Primitives/Cube.prefab"),
+                PrimitiveToyType.Cylinder => LoadPartPrefab("Primitives/Cylinder.prefab"),
+                PrimitiveToyType.Capsule => LoadPartPrefab("Primitives/Capsule.prefab"),
+                PrimitiveToyType.Plane => LoadPartPrefab("Primitives/Plane.prefab"),
+                PrimitiveToyType.Quad => LoadPartPrefab("Primitives/Quad.prefab"),
+                PrimitiveToyType.Triangle => LoadPartPrefab("Primitives/Triangle.prefab"),
+                PrimitiveToyType.Triangle90 => LoadPartPrefab("Primitives/Triangle90.prefab"),
+                PrimitiveToyType.Triangle90Solid => LoadPartPrefab("Primitives/Triangle90Solid.prefab"),
+                PrimitiveToyType.TriangleSolid => LoadPartPrefab("Primitives/TriangleSolid.prefab"),
                 _ => null
             };
         }
@@ -369,6 +377,12 @@ namespace Assets.Scripts
                 DoorType.Ez => LoadPartPrefab("Doors/EZ BreakableDoor.prefab"),
                 DoorType.Gate => LoadPartPrefab("Doors/Spawnable Unsecured Pryable GateDoor.prefab"),
                 DoorType.BulkHead => LoadPartPrefab("Doors/HCZ BulkDoor.prefab"),
+                DoorType.GarageDoorWhite => LoadPartPrefab("Doors/Garage Door White.prefab"),
+                DoorType.GarageDoorWhiteTall => LoadPartPrefab("Doors/Garage Door White Tall.prefab"),
+                DoorType.GarageDoorYellow => LoadPartPrefab("Doors/Garage Door Yellow.prefab"),
+                DoorType.SurfaceDoubleDoor => LoadPartPrefab("Doors/Surface Double Door.prefab"),
+                DoorType.SurfaceExteriorDoor => LoadPartPrefab("Doors/Surface Exterior Door.prefab"),
+                DoorType.SurfaceInteriorDoor => LoadPartPrefab("Doors/Surface Interior Door.prefab"),
                 _ => null
             };
         }
@@ -415,7 +429,8 @@ namespace Assets.Scripts
 
             return Enum.Parse<LockerType>(Convert.ToString(lockerType)) switch
             {
-                LockerType.Pedestal => LoadPartPrefab("Lockers/SCP Pedestal.prefab"),
+                LockerType.PedestalRounded => LoadPartPrefab("Lockers/PedestalRounded.prefab"),
+                LockerType.Pedestal => LoadPartPrefab("Lockers/Pedestal.prefab"),
                 LockerType.LargeGun => LoadPartPrefab("Lockers/Large Locker.prefab"),
                 LockerType.RifleRack => LoadPartPrefab("Lockers/Rifle Rack.prefab"),
                 LockerType.Misc => LoadPartPrefab("Lockers/Locker.prefab"),

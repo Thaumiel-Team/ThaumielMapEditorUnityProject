@@ -2,7 +2,7 @@
 %TAG !u! tag:unity3d.com,2011:
 --- !u!43 &4300000
 Mesh:
-  serializedVersion: 11
+  serializedVersion: 12
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
@@ -489,7 +489,7 @@ Mesh:
     e31: 0
     e32: 0
     e33: 1
-  m_BoneNameHashes: 6c7cde07926c80.b6df477/8566307)4e4987d)06c0216*fc134ae481b008a(3939ae1+c3eac595bd6531f367b65a7-129cbe82584fd50,2b29305(a714550348edda727355e086e9b9c92,8644ab3263a3dd1+7640465-b9bd24435c5a526*4de1bba+f806cd82e21834d*c7ff42f3d9137254a
+  m_BoneNameHashes: 6c7cde07926c80eb6df477f856630794e4987d906c0216afc134ae481b008a83939ae1bc3eac595bd6531f367b65a7d129cbe82584fd50c2b293058a714550348edda727355e086e9b9c92c8644ab3263a3dd1b7640465db9bd24435c5a526a4de1bbabf806cd82e21834dac7ff42f3d9137254a
   m_RootBoneNameHash: 132021356
   m_BonesAABB:
   - m_Min: {x: -2.1937659, y: -0.00056082016, z: -0.5430427}
@@ -687,3 +687,14 @@ Mesh:
     offset: 0
     size: 0
     path:
+  m_MeshLodInfo:
+    serializedVersion: 2
+    m_LodSelectionCurve:
+      m_LodSlope: 0
+      m_LodBias: 0
+    m_NumLevels: 1
+    m_SubMeshes:
+    - serializedVersion: 2
+      m_Levels:
+      - m_IndexStart: 0
+        m_IndexCount: 0

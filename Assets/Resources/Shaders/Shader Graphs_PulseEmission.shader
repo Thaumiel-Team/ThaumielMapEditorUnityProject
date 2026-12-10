@@ -8,6 +8,7 @@ Shader "Shader Graphs/PulseEmission" {
 		[HDR] _SecondColor ("SecondColor", Vector) = (1,0,0,1)
 		_Frequency ("Frequency", Float) = 1
 		_TillingOffset ("TillingOffset", Vector) = (1,1,0,0)
+		[KeywordEnum(None, YellowIndustrial, Steel)] _RECOLOR ("Recolor", Float) = 0
 		[NoScaleOffset] _HDRPLit_9ccede5c759f47328be7a7de0be3904b_DetailMap_913208011_Texture2D ("Texture2D", 2D) = "white" {}
 		[HideInInspector] _EmissionColor ("Color", Vector) = (1,1,1,1)
 		[HideInInspector] _RenderQueueType ("Float", Float) = 1
@@ -19,9 +20,9 @@ Shader "Shader Graphs/PulseEmission" {
 		[HideInInspector] _TransparentSortPriority ("_TransparentSortPriority", Float) = 0
 		[ToggleUI] [HideInInspector] _UseShadowThreshold ("Boolean", Float) = 0
 		[ToggleUI] [HideInInspector] _DoubleSidedEnable ("Boolean", Float) = 0
-		[Enum(Flip, 0, Mirror, 1, None, 2)] [HideInInspector] _DoubleSidedNormalMode ("Float", Float) = 2
+		[Enum(Default, 0, Flip, 1, Mirror, 2, None, 3)] [HideInInspector] _DoubleSidedNormalMode ("Float", Float) = 2
 		[HideInInspector] _DoubleSidedConstants ("Vector4", Vector) = (1,1,-1,0)
-		[Enum(Auto, 0, On, 1, Off, 2)] [HideInInspector] _DoubleSidedGIMode ("Float", Float) = 0
+		[Enum(Default, 0, Auto, 1, On, 2, Off, 3)] [HideInInspector] _DoubleSidedGIMode ("Float", Float) = 0
 		[ToggleUI] [HideInInspector] _TransparentDepthPrepassEnable ("Boolean", Float) = 0
 		[ToggleUI] [HideInInspector] _TransparentDepthPostpassEnable ("Boolean", Float) = 0
 		[ToggleUI] [HideInInspector] _PerPixelSorting ("Boolean", Float) = 0
@@ -37,7 +38,7 @@ Shader "Shader Graphs/PulseEmission" {
 		[HideInInspector] _CullMode ("Float", Float) = 2
 		[ToggleUI] [HideInInspector] _EnableFogOnTransparent ("Boolean", Float) = 1
 		[HideInInspector] _CullModeForward ("Float", Float) = 2
-		[Enum(Front, 1, Back, 2)] [HideInInspector] _TransparentCullMode ("Float", Float) = 2
+		[Enum(Default, 0, Front, 1, Back, 2)] [HideInInspector] _TransparentCullMode ("Float", Float) = 2
 		[Enum(UnityEngine.Rendering.HighDefinition.OpaqueCullMode)] [HideInInspector] _OpaqueCullMode ("Float", Float) = 2
 		[HideInInspector] _ZTestDepthEqualForOpaque ("Float", Float) = 3
 		[Enum(UnityEngine.Rendering.CompareFunction)] [HideInInspector] _ZTestTransparent ("Float", Float) = 4

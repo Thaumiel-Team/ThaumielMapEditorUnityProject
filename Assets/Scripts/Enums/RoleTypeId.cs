@@ -33,7 +33,9 @@ namespace Assets.Scripts.Enums
         AlphaFlamingo,
         ZombieFlamingo,
         NtfFlamingo,
-        ChaosFlamingo
+        ChaosFlamingo,
+        Scp953,
+        DrivableChaosCar
     }
 }
 #endif

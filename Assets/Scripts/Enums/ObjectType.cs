@@ -23,7 +23,11 @@ namespace Assets.Scripts.Enums
         Speaker = 17,
         PlayerSpawnPoint = 18,
         RagdollSpawner = 19,
-        CullingParent = 20
+        CullingParent = 20,
+        Tesla = 21,
+        Phone = 22,
+        BarbedWire = 23,
+        Generator = 24
     }
 }
 #endif

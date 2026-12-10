@@ -108,3 +108,5 @@ MonoBehaviour:
   Color: {r: 1, g: 1, b: 1, a: 1}
   PrimitiveType: 5
   PrimitiveFlags: -1
+  ConvertCubeToQuads: 0
+  QuadMeshFaces: 

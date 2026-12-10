@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: HCZ_Bulkdoor
-  m_Shader: {fileID: 4800000, guid: 6eedb67de5fc46e42813d9f498708dd0, type: 3}
+  m_Shader: {fileID: 4800000, guid: 287170be832c634439c07dc4916c05f1, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -38,7 +38,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _BaseColorMap:
-        m_Texture: {fileID: 2800000, guid: d22f3e80653bc8f4e90f70e7b2538592, type: 3}
+        m_Texture: {fileID: 2800000, guid: f39c937536ad2eb43a08d70699707678, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _BentNormalMap:
@@ -58,7 +58,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _EmissiveColorMap:
-        m_Texture: {fileID: 2800000, guid: 4e2758a193fc8444286035fcbb0e6e39, type: 3}
+        m_Texture: {fileID: 2800000, guid: 88d9ae7501dadfe469365772a94e676c, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _HeightMap:
@@ -74,15 +74,15 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _MainTex:
-        m_Texture: {fileID: 2800000, guid: d22f3e80653bc8f4e90f70e7b2538592, type: 3}
+        m_Texture: {fileID: 2800000, guid: f39c937536ad2eb43a08d70699707678, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _MaskMap:
-        m_Texture: {fileID: 2800000, guid: 84551db444947524eaf280b0712fc355, type: 3}
+        m_Texture: {fileID: 2800000, guid: c4169c5af31ba55488d7fcdfdce5b0c7, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _NormalMap:
-        m_Texture: {fileID: 2800000, guid: 172d496e51f19ea499088a7e20958f2b, type: 3}
+        m_Texture: {fileID: 2800000, guid: d56b43ca95df66944945152d381f3402, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _NormalMapOS:

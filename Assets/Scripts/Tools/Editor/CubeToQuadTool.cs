@@ -17,7 +17,6 @@ namespace Assets.Scripts.Tools.Editor
     {
         private const string PrefSceneHighlight = "CQT_SceneHighlight";
         private const string PrefIncludeChildren = "CQT_IncludeChildren";
-        private const string PrefFaces = "CQT_Faces";
 
         private static readonly Color ColCubeWire = new(0.20f, 1.00f, 0.40f, 0.80f);
         private static readonly Color ColCubeWireHover = new(1.00f, 0.85f, 0.20f, 1.00f);
@@ -29,16 +28,19 @@ namespace Assets.Scripts.Tools.Editor
         private static readonly Color ColFaceUnselectedOutline = new(1.00f, 1.00f, 1.00f, 0.90f);
 
         private static readonly List<PrimitiveObject> HighlightedCubes = new();
-        private static readonly Vector3[] CornerBuffer = new Vector3[4];
+        private static readonly List<PrimitiveObject> HighlightedSelection = new();
         private static bool _cacheDirty = true;
         private static double _lastCacheRefresh;
         private static PrimitiveObject _hoverCube;
-        private static CubeFaceInfo _hoverFace;
+        private static int _hoverSceneFaceIndex = -1;
         private static bool _hasHoverFace;
         private static GUIStyle _sceneTooltipStyle;
 
+        private readonly HashSet<int> _selectedFaces = new();
         private PreviewRenderUtility _preview;
         private Mesh _previewMesh;
+        private Mesh _selectionOverlayMesh;
+        private Mesh _hoverOverlayMesh;
         private Material _materialFace;
         private Material _materialSelected;
         private Material _materialHover;
@@ -50,15 +52,23 @@ namespace Assets.Scripts.Tools.Editor
         private bool _draggedPreview;
         private bool _previewRenderErrorLogged;
         private Vector2 _dragStart;
-        private CubeFaces _hoverPreviewFace = CubeFaces.None;
-        private CubeFaces _faces = CubeFaces.All;
+        private int _hoverPreviewFaceIndex = -1;
+        private const int NoFace = -1;
+        private PrimitiveMeshFace[] _previewFaces = Array.Empty<PrimitiveMeshFace>();
+        private bool _selectionOverlayDirty = true;
+        private bool _hoverOverlayDirty = true;
         private List<PrimitiveObject> _selectedCubes = new();
         private bool _selectionMixed;
+        private bool _selectionTypeFiltered;
+        private int _ignoredTypeCount;
         private bool _includeChildren;
         private bool _sceneHighlight;
         private Vector2 _scroll;
         private GUIStyle _previewHintStyle;
         private GUIStyle _previewTooltipStyle;
+        private GUIStyle _previewCaptionStyle;
+        private Vector3 _previewSize = Vector3.one;
+        private PrimitiveToyType _previewType = PrimitiveToyType.Cube;
 
         [NonSerialized]
         private bool _previewReady;
@@ -91,9 +101,6 @@ namespace Assets.Scripts.Tools.Editor
             CleanupPreviewResources();
             _includeChildren = EditorPrefs.GetBool(PrefIncludeChildren, false);
             _sceneHighlight = EditorPrefs.GetBool(PrefSceneHighlight, true);
-            _faces = (CubeFaces)EditorPrefs.GetInt(PrefFaces, (int)CubeFaces.All);
-            if ((_faces & ~CubeFaces.All) != 0)
-                _faces = CubeFaces.All;
 
             Selection.selectionChanged += OnSelectionChanged;
             Undo.undoRedoPerformed += OnUndoRedo;
@@ -111,7 +118,6 @@ namespace Assets.Scripts.Tools.Editor
             CleanupPreviewResources();
             EditorPrefs.SetBool(PrefIncludeChildren, _includeChildren);
             EditorPrefs.SetBool(PrefSceneHighlight, _sceneHighlight);
-            SaveFacesPref();
             EditorApplication.delayCall -= EnablePreviewWhenReady;
         }
 
@@ -139,7 +145,7 @@ namespace Assets.Scripts.Tools.Editor
         private void OnGUI()
         {
             GUILayout.Label("Cube to Quad Tool", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox("Select Cube primitives, choose which faces should survive, then Apply. The scene object stays a Cube; during SchematicManager > Compile each selected face is exported as a separate Quad primitive.", MessageType.Info);
+            EditorGUILayout.HelpBox("Select one or more Cube, Sphere, Capsule, or Cylinder primitives of the same type. Click individual faces in the preview to choose which ones are exported as Quads. The scene object keeps its original mesh; SchematicManager > Compile writes one Quad per selected mesh face.", MessageType.Info);
 
             DrawPreview();
 
@@ -188,7 +194,7 @@ namespace Assets.Scripts.Tools.Editor
 
                     try
                     {
-                        DrawPreviewCube();
+                        DrawPreviewShape();
                         _preview.Render(false, false);
                     }
                     finally
@@ -219,6 +225,7 @@ namespace Assets.Scripts.Tools.Editor
             EditorGUI.DrawRect(new Rect(rect.xMax - 1f, rect.y, 1f, rect.height), new Color(0f, 0f, 0f, 0.35f));
 
             DrawPreviewHint(rect);
+            DrawPreviewCaption(rect);
             DrawPreviewTooltip(rect);
             EditorGUIUtility.AddCursorRect(rect, MouseCursor.RotateArrow);
         }
@@ -235,7 +242,7 @@ namespace Assets.Scripts.Tools.Editor
             {
                 _draggingPreview = false;
                 _draggedPreview = false;
-                _hoverPreviewFace = CubeFaces.None;
+                SetHoverFace(NoFace);
                 Repaint();
                 return;
             }
@@ -288,34 +295,43 @@ namespace Assets.Scripts.Tools.Editor
 
             if (e.type == EventType.MouseMove)
             {
-                CubeFaces hover = CubeFaces.None;
-                if (inside && TryPickPreviewFace(e.mousePosition, rect, out CubeFaceInfo info))
-                    hover = info.Face;
+                int hover = NoFace;
+                if (inside && TryPickPreviewFace(e.mousePosition, rect, out int faceIndex))
+                    hover = faceIndex;
 
-                if (hover != _hoverPreviewFace)
+                if (hover != _hoverPreviewFaceIndex)
                 {
-                    _hoverPreviewFace = hover;
+                    SetHoverFace(hover);
                     Repaint();
                 }
             }
         }
 
-        private void TogglePreviewFaceAt(Vector2 mousePosition, Rect rect)
+        private void SetHoverFace(int faceIndex)
         {
-            if (!TryPickPreviewFace(mousePosition, rect, out CubeFaceInfo info))
+            if (_hoverPreviewFaceIndex == faceIndex)
                 return;
 
-            SetFaces(_faces ^ info.Face);
+            _hoverPreviewFaceIndex = faceIndex;
+            _hoverOverlayDirty = true;
         }
 
-        private bool TryPickPreviewFace(Vector2 mousePosition, Rect rect, out CubeFaceInfo info)
+        private void TogglePreviewFaceAt(Vector2 mousePosition, Rect rect)
         {
-            info = default;
-            if (_preview == null)
+            if (!TryPickPreviewFace(mousePosition, rect, out int faceIndex))
+                return;
+
+            ToggleFace(faceIndex);
+        }
+
+        private bool TryPickPreviewFace(Vector2 mousePosition, Rect rect, out int faceIndex)
+        {
+            faceIndex = NoFace;
+            if (_preview == null || _previewMesh == null)
                 return false;
 
             Ray ray = GetPreviewRay(mousePosition, rect);
-            return CubeFaceUtility.TryPickUnitCubeFace(ray, out info);
+            return PrimitiveMeshUtility.TryPickFace(_previewMesh, ray, out faceIndex);
         }
 
         private Ray GetPreviewRay(Vector2 mousePosition, Rect rect)
@@ -334,26 +350,83 @@ namespace Assets.Scripts.Tools.Editor
         private void UpdatePreviewCamera()
         {
             Quaternion rotation = Quaternion.Euler(_previewPitch, _previewYaw, 0f);
-            Vector3 position = rotation * (Vector3.back * _previewDistance);
+            float extent = Mathf.Max(1f, Mathf.Max(_previewSize.x, Mathf.Max(_previewSize.y, _previewSize.z)));
+            Vector3 position = rotation * (Vector3.back * (_previewDistance * extent));
             Transform cameraTransform = _preview.camera.transform;
             cameraTransform.SetPositionAndRotation(position, Quaternion.LookRotation(-position.normalized, Vector3.up));
         }
 
-        private void DrawPreviewCube()
+        private void DrawPreviewShape()
         {
-            foreach (CubeFaceInfo info in CubeFaceUtility.All)
-            {
-                bool selected = (_faces & info.Face) != 0;
-                bool hovered = _hoverPreviewFace == info.Face;
-                Material material = hovered ? _materialHover : selected ? _materialSelected : _materialFace;
-                if (material == null)
-                    continue;
+            if (_previewMesh == null)
+                return;
 
-                Vector3 center = info.Normal * 0.5f;
-                Quaternion rotation = Quaternion.LookRotation(-info.Normal, info.Up);
-                Matrix4x4 matrix = Matrix4x4.TRS(center, rotation, Vector3.one);
-                _preview.DrawMesh(_previewMesh, matrix, material, 0);
+            if (_materialFace != null)
+                _preview.DrawMesh(_previewMesh, Matrix4x4.identity, _materialFace, 0);
+
+            RebuildPreviewOverlays();
+
+            if (_selectionOverlayMesh != null && _materialSelected != null)
+                _preview.DrawMesh(_selectionOverlayMesh, Matrix4x4.identity, _materialSelected, 0);
+
+            if (_hoverOverlayMesh != null && _materialHover != null)
+                _preview.DrawMesh(_hoverOverlayMesh, Matrix4x4.identity, _materialHover, 0);
+        }
+
+        private void RebuildPreviewOverlays()
+        {
+            if (_selectionOverlayDirty)
+            {
+                _selectionOverlayDirty = false;
+                _selectionOverlayMesh = BuildOverlayMesh(_selectionOverlayMesh, _selectedFaces, 0.002f);
             }
+
+            if (_hoverOverlayDirty)
+            {
+                _hoverOverlayDirty = false;
+                _hoverOverlayMesh = _hoverPreviewFaceIndex == NoFace
+                    ? BuildOverlayMesh(_hoverOverlayMesh, null, 0.004f)
+                    : BuildOverlayMesh(_hoverOverlayMesh, new[] { _hoverPreviewFaceIndex }, 0.004f);
+            }
+        }
+
+        private Mesh BuildOverlayMesh(Mesh target, IEnumerable<int> faceIndices, float normalOffset)
+        {
+            List<Vector3> vertices = new();
+            List<int> triangles = new();
+
+            if (faceIndices != null && _previewMesh != null)
+            {
+                Vector3[] meshVertices = _previewMesh.vertices;
+                int[] meshTriangles = _previewMesh.triangles;
+                foreach (int faceIndex in faceIndices)
+                {
+                    if (faceIndex < 0 || faceIndex >= _previewFaces.Length)
+                        continue;
+
+                    Vector3 offset = _previewFaces[faceIndex].Normal * normalOffset;
+                    foreach (int triangle in _previewFaces[faceIndex].Triangles)
+                    {
+                        int start = vertices.Count;
+                        vertices.Add(meshVertices[meshTriangles[triangle * 3]] + offset);
+                        vertices.Add(meshVertices[meshTriangles[triangle * 3 + 1]] + offset);
+                        vertices.Add(meshVertices[meshTriangles[triangle * 3 + 2]] + offset);
+                        triangles.Add(start);
+                        triangles.Add(start + 1);
+                        triangles.Add(start + 2);
+                    }
+                }
+            }
+
+            target = target != null ? target : new Mesh { hideFlags = HideFlags.HideAndDontSave };
+            target.Clear();
+            if (vertices.Count == 0)
+                return target;
+
+            target.SetVertices(vertices);
+            target.SetTriangles(triangles, 0);
+            target.RecalculateBounds();
+            return target;
         }
 
         private void DrawPreviewHint(Rect rect)
@@ -372,12 +445,28 @@ namespace Assets.Scripts.Tools.Editor
             GUI.Label(hintRect, "Drag to rotate  •  Scroll to zoom  •  Click a face to toggle", _previewHintStyle);
         }
 
+        private void DrawPreviewCaption(Rect rect)
+        {
+            _previewCaptionStyle ??= new GUIStyle(EditorStyles.miniLabel)
+            {
+                normal =
+                {
+                    textColor = new Color(1f, 1f, 1f, 0.75f)
+                },
+                alignment = TextAnchor.MiddleLeft
+            };
+
+            string text = $"{_previewType}  •  {_selectedFaces.Count}/{_previewFaces.Length} faces selected";
+            Rect captionRect = new(rect.x + 6f, rect.y + 3f, rect.width - 12f, 16f);
+            GUI.Label(captionRect, text, _previewCaptionStyle);
+        }
+
         private void DrawPreviewTooltip(Rect rect)
         {
-            if (_hoverPreviewFace == CubeFaces.None || !rect.Contains(Event.current.mousePosition))
+            if (_hoverPreviewFaceIndex == NoFace || !rect.Contains(Event.current.mousePosition))
                 return;
 
-            if (!CubeFaceUtility.TryGet(_hoverPreviewFace, out CubeFaceInfo info))
+            if (_hoverPreviewFaceIndex < 0 || _hoverPreviewFaceIndex >= _previewFaces.Length)
                 return;
 
             _previewTooltipStyle ??= new GUIStyle(EditorStyles.helpBox)
@@ -388,8 +477,10 @@ namespace Assets.Scripts.Tools.Editor
                 padding = new RectOffset(6, 6, 4, 4)
             };
 
-            bool selected = (_faces & info.Face) != 0;
-            string text = $"<b>{info.DisplayName}</b>\n{(selected ? "Exports as a Quad." : "Omitted from the export.")}\n<i>Click to toggle.</i>";
+            PrimitiveMeshFace face = _previewFaces[_hoverPreviewFaceIndex];
+            int quadCount = face.Vertices.Length <= 4 ? 1 : face.Triangles.Length;
+            bool selected = _selectedFaces.Contains(face.Index);
+            string text = $"<b>Face {face.Index}</b> ({PrimitiveMeshUtility.DescribeFace(face)}-facing)\n{face.Width:0.##} × {face.Height:0.##}  •  {quadCount} Quad{(quadCount == 1 ? string.Empty : "s")}\n{(selected ? "Will be exported." : "Omitted from the export.")}\n<i>Click to toggle.</i>";
             const float width = 220f;
             float height = _previewTooltipStyle.CalcHeight(new GUIContent(text), width);
             Vector2 mouse = Event.current.mousePosition;
@@ -408,38 +499,45 @@ namespace Assets.Scripts.Tools.Editor
         {
             EditorGUILayout.Space(6);
             GUILayout.Label("Faces to Export as Quads", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField($"{_selectedFaces.Count} of {_previewFaces.Length} face(s) selected. Click faces in the preview to toggle them.", EditorStyles.miniLabel);
+
+            if (_previewType == PrimitiveToyType.Cube)
+            {
+                EditorGUILayout.BeginHorizontal();
+                DrawDirectionButton(CubeFaces.Right);
+                DrawDirectionButton(CubeFaces.Left);
+                DrawDirectionButton(CubeFaces.Top);
+                EditorGUILayout.EndHorizontal();
+
+                EditorGUILayout.BeginHorizontal();
+                DrawDirectionButton(CubeFaces.Bottom);
+                DrawDirectionButton(CubeFaces.Forward);
+                DrawDirectionButton(CubeFaces.Back);
+                EditorGUILayout.EndHorizontal();
+            }
 
             EditorGUILayout.BeginHorizontal();
-            DrawFaceButton(CubeFaces.Right);
-            DrawFaceButton(CubeFaces.Left);
-            DrawFaceButton(CubeFaces.Top);
-            EditorGUILayout.EndHorizontal();
-
-            EditorGUILayout.BeginHorizontal();
-            DrawFaceButton(CubeFaces.Bottom);
-            DrawFaceButton(CubeFaces.Forward);
-            DrawFaceButton(CubeFaces.Back);
-            EditorGUILayout.EndHorizontal();
-
-            EditorGUILayout.BeginHorizontal();
-            if (GUILayout.Button(new GUIContent("All", "Select every face."), GUILayout.Height(22)))
-                SetFaces(CubeFaces.All);
+            if (GUILayout.Button(new GUIContent("All", "Select every face of this mesh."), GUILayout.Height(22)))
+                SelectAllFaces();
 
             if (GUILayout.Button(new GUIContent("None", "Clear the face selection."), GUILayout.Height(22)))
-                SetFaces(CubeFaces.None);
+                ClearFaces();
 
             if (GUILayout.Button(new GUIContent("Invert", "Invert the current face selection."), GUILayout.Height(22)))
-                SetFaces(_faces ^ CubeFaces.All);
+                InvertFaces();
 
             EditorGUILayout.EndHorizontal();
         }
 
-        private void DrawFaceButton(CubeFaces face)
+        private void DrawDirectionButton(CubeFaces direction)
         {
-            if (!CubeFaceUtility.TryGet(face, out CubeFaceInfo info))
+            if (!CubeFaceUtility.TryGet(direction, out CubeFaceInfo info))
                 return;
 
-            bool selected = (_faces & face) != 0;
+            if (!PrimitiveMeshUtility.TryGetDirectionFaceIndex(_previewFaces, direction, out int faceIndex))
+                return;
+
+            bool selected = _selectedFaces.Contains(faceIndex);
             GUIContent content = new(info.DisplayName, selected
                 ? $"{info.DisplayName} is selected. This face will be exported as a Quad."
                 : $"{info.DisplayName} is not selected. This face will be omitted from the export.");
@@ -447,19 +545,50 @@ namespace Assets.Scripts.Tools.Editor
             Color previous = GUI.backgroundColor;
             GUI.backgroundColor = selected ? new Color(0.35f, 0.90f, 0.45f) : new Color(0.62f, 0.62f, 0.62f);
             if (GUILayout.Button(content, GUILayout.Height(26)))
-                SetFaces(_faces ^ face);
+                ToggleFace(faceIndex);
 
             GUI.backgroundColor = previous;
         }
 
-        private void SetFaces(CubeFaces faces)
+        private void ToggleFace(int faceIndex)
         {
-            _faces = faces & CubeFaces.All;
-            SaveFacesPref();
+            if (faceIndex < 0 || faceIndex >= _previewFaces.Length)
+                return;
+
+            if (!_selectedFaces.Remove(faceIndex))
+                _selectedFaces.Add(faceIndex);
+
+            _selectionOverlayDirty = true;
             Repaint();
         }
 
-        private void SaveFacesPref() => EditorPrefs.SetInt(PrefFaces, (int)_faces);
+        private void SelectAllFaces()
+        {
+            for (int i = 0; i < _previewFaces.Length; i++)
+                _selectedFaces.Add(i);
+
+            _selectionOverlayDirty = true;
+            Repaint();
+        }
+
+        private void ClearFaces()
+        {
+            _selectedFaces.Clear();
+            _selectionOverlayDirty = true;
+            Repaint();
+        }
+
+        private void InvertFaces()
+        {
+            for (int i = 0; i < _previewFaces.Length; i++)
+            {
+                if (!_selectedFaces.Remove(i))
+                    _selectedFaces.Add(i);
+            }
+
+            _selectionOverlayDirty = true;
+            Repaint();
+        }
 
         private void DrawSelectionInfo()
         {
@@ -468,7 +597,7 @@ namespace Assets.Scripts.Tools.Editor
 
             if (_selectedCubes.Count == 0)
             {
-                EditorGUILayout.HelpBox("Select one or more Cube primitives in the scene or hierarchy.", MessageType.Info);
+                EditorGUILayout.HelpBox("Select one or more Cube, Sphere, Capsule, or Cylinder primitives in the scene or hierarchy.", MessageType.Info);
                 return;
             }
 
@@ -476,26 +605,29 @@ namespace Assets.Scripts.Tools.Editor
             int outsideBuilder = 0;
             foreach (PrimitiveObject cube in _selectedCubes)
             {
-                if (cube.ConvertCubeToQuads && (cube.CubeQuadFaces & CubeFaces.All) != CubeFaces.None)
+                if (IsConverted(cube))
                     converted++;
 
                 if (cube.GetComponentInParent<Builder>() == null)
                     outsideBuilder++;
             }
 
-            EditorGUILayout.LabelField($"{_selectedCubes.Count} cube(s) selected - {converted} already converted to quads.");
+            EditorGUILayout.LabelField($"{_selectedCubes.Count} {_previewType} primitive(s) selected - {converted} already converted to quads.");
+
+            if (_selectionTypeFiltered)
+                EditorGUILayout.HelpBox($"Only primitives of the same type can be edited together. Ignored {_ignoredTypeCount} primitive(s) of a different type.", MessageType.Warning);
 
             if (_selectionMixed)
             {
-                EditorGUILayout.HelpBox("The selected cubes have different face settings. Applying will overwrite all of them with the faces shown above.", MessageType.Warning);
+                EditorGUILayout.HelpBox("The selected primitives have different face settings. Applying will overwrite all of them with the faces shown above.", MessageType.Warning);
             }
             else if (HasUnappliedChanges())
             {
-                EditorGUILayout.HelpBox("Face changes are not applied to the selected cubes yet.", MessageType.Info);
+                EditorGUILayout.HelpBox("Face changes are not applied to the selected primitives yet.", MessageType.Info);
             }
 
             if (outsideBuilder > 0)
-                EditorGUILayout.HelpBox($"{outsideBuilder} selected cube(s) are not under a Builder and will not be compiled.", MessageType.Warning);
+                EditorGUILayout.HelpBox($"{outsideBuilder} selected primitive(s) are not under a Builder and will not be compiled.", MessageType.Warning);
 
             int shown = 0;
             foreach (PrimitiveObject cube in _selectedCubes)
@@ -506,21 +638,38 @@ namespace Assets.Scripts.Tools.Editor
                     break;
                 }
 
-                string state = cube.ConvertCubeToQuads ? $"Quad export: {CubeFaceUtility.Describe(cube.CubeQuadFaces)}" : "Cube (not converted)";
+                int faceCount = PrimitiveMeshUtility.GetEffectiveFaceIndices(cube, GetMeshFaces(cube)).Count;
+                string state = cube.ConvertCubeToQuads && faceCount > 0 ? $"Quad export: {faceCount} face(s)" : $"{cube.PrimitiveType} (not converted)";
                 EditorGUILayout.LabelField($"{cube.name} - {state}", EditorStyles.miniLabel);
                 shown++;
             }
         }
 
+        private static PrimitiveMeshFace[] GetMeshFaces(PrimitiveObject primitive) =>
+            PrimitiveMeshUtility.GetFaces(PrimitiveMeshUtility.GetMesh(primitive));
+
+        private static bool IsConverted(PrimitiveObject primitive) =>
+            primitive != null && primitive.ConvertCubeToQuads && PrimitiveMeshUtility.GetEffectiveFaceIndices(primitive, GetMeshFaces(primitive)).Count > 0;
+
         private bool HasUnappliedChanges()
         {
-            if (_selectedCubes.Count == 0 || _faces == CubeFaces.None)
+            if (_selectedCubes.Count == 0 || _selectedFaces.Count == 0)
                 return false;
 
-            foreach (PrimitiveObject cube in _selectedCubes)
+            foreach (PrimitiveObject primitive in _selectedCubes)
             {
-                if (!cube.ConvertCubeToQuads || (cube.CubeQuadFaces & CubeFaces.All) != _faces)
+                if (!primitive.ConvertCubeToQuads)
                     return true;
+
+                List<int> faces = PrimitiveMeshUtility.GetEffectiveFaceIndices(primitive, GetMeshFaces(primitive));
+                if (faces.Count != _selectedFaces.Count)
+                    return true;
+
+                foreach (int face in faces)
+                {
+                    if (!_selectedFaces.Contains(face))
+                        return true;
+                }
             }
 
             return false;
@@ -531,12 +680,12 @@ namespace Assets.Scripts.Tools.Editor
             EditorGUILayout.Space(8);
 
             bool hasCubes = _selectedCubes.Count > 0;
-            bool hasFaces = _faces != CubeFaces.None;
+            bool hasFaces = _selectedFaces.Count > 0;
             bool canApply = hasCubes && hasFaces;
 
             GUI.enabled = canApply;
             GUI.backgroundColor = canApply ? new Color(0.30f, 0.90f, 0.35f) : Color.gray;
-            string label = hasCubes ? $"Apply to {_selectedCubes.Count} Cube{(_selectedCubes.Count == 1 ? string.Empty : "s")}" : "Apply to Selected Cubes";
+            string label = hasCubes ? $"Apply to {_selectedCubes.Count} Primitive{(_selectedCubes.Count == 1 ? string.Empty : "s")}" : "Apply to Selected Primitives";
             if (GUILayout.Button(label, GUILayout.Height(38)))
                 ApplyFacesToSelected();
 
@@ -545,7 +694,7 @@ namespace Assets.Scripts.Tools.Editor
 
             if (!hasCubes)
             {
-                EditorGUILayout.HelpBox("Select cubes to enable applying.", MessageType.None);
+                EditorGUILayout.HelpBox("Select primitives to enable applying.", MessageType.None);
             }
             else if (!hasFaces)
             {
@@ -553,14 +702,14 @@ namespace Assets.Scripts.Tools.Editor
             }
 
             RefreshHighlightCache();
-            EditorGUILayout.LabelField($"Scene view highlights: {HighlightedCubes.Count} cube(s)", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField($"Scene view highlights: {HighlightedCubes.Count} primitive(s)", EditorStyles.miniLabel);
 
             EditorGUILayout.BeginHorizontal();
             GUI.enabled = hasCubes;
-            if (GUILayout.Button(new GUIContent("Reload From Selection", "Load the face settings from the currently selected cubes."), GUILayout.Height(24)))
+            if (GUILayout.Button(new GUIContent("Reload From Selection", "Load the face settings from the currently selected primitives."), GUILayout.Height(24)))
                 RefreshSelection(loadFaces: true);
 
-            if (GUILayout.Button(new GUIContent("Clear Conversion", "Keep these cubes as normal Cubes in the export."), GUILayout.Height(24)))
+            if (GUILayout.Button(new GUIContent("Clear Conversion", "Keep these primitives with their original meshes in the export."), GUILayout.Height(24)))
                 ClearConversion();
 
             GUI.enabled = true;
@@ -572,7 +721,7 @@ namespace Assets.Scripts.Tools.Editor
             EditorGUILayout.Space(8);
             GUILayout.Label("Options", EditorStyles.boldLabel);
 
-            bool includeChildren = EditorGUILayout.Toggle(new GUIContent("Include Child Cubes", "Apply to Cube primitives nested under the selected objects."), _includeChildren);
+            bool includeChildren = EditorGUILayout.Toggle(new GUIContent("Include Child Primitives", "Apply to convertible primitives nested under the selected objects."), _includeChildren);
             if (includeChildren != _includeChildren)
             {
                 _includeChildren = includeChildren;
@@ -580,7 +729,7 @@ namespace Assets.Scripts.Tools.Editor
                 RefreshSelection(loadFaces: true);
             }
 
-            bool highlight = EditorGUILayout.Toggle(new GUIContent("Scene Highlight", "Highlight cubes and faces that will be exported as Quads in the Scene view."), _sceneHighlight);
+            bool highlight = EditorGUILayout.Toggle(new GUIContent("Scene Highlight", "Outline primitives that are already converted, and show their applied quad faces in the Scene view."), _sceneHighlight);
             if (highlight != _sceneHighlight)
             {
                 _sceneHighlight = highlight;
@@ -589,21 +738,54 @@ namespace Assets.Scripts.Tools.Editor
                 SceneView.RepaintAll();
             }
 
-            EditorGUILayout.HelpBox("Conversion is compile only. The scene object keeps its Cube mesh, but the exported schematic contains Quad primitives for the selected faces.", MessageType.None);
+            EditorGUILayout.HelpBox("Conversion is compile only. The scene object keeps its original primitive mesh, but the exported schematic contains Quad primitives for the selected mesh faces. Triangular and curved faces are approximated with flat rectangles.", MessageType.None);
         }
 
         private void RefreshSelection(bool loadFaces)
         {
-            _selectedCubes = GetSelectedCubes(_includeChildren);
+            List<PrimitiveObject> selected = GetSelectedCubes(_includeChildren);
+            _selectionTypeFiltered = false;
+            _ignoredTypeCount = 0;
+
+            if (selected.Count > 0)
+            {
+                PrimitiveToyType type = ResolveSelectionType(selected);
+                for (int i = selected.Count - 1; i >= 0; i--)
+                {
+                    if (selected[i].PrimitiveType == type)
+                        continue;
+
+                    selected.RemoveAt(i);
+                    _ignoredTypeCount++;
+                }
+
+                _selectionTypeFiltered = _ignoredTypeCount > 0;
+            }
+
+            _selectedCubes = selected;
             _selectionMixed = false;
+            UpdatePreviewShape();
 
             if (_selectedCubes.Count == 0)
+            {
+                if (loadFaces)
+                    SetSelectedFaces(null);
+
                 return;
+            }
 
             PrimitiveObject first = _selectedCubes[0];
+            List<int> firstFaces = PrimitiveMeshUtility.GetEffectiveFaceIndices(first, GetMeshFaces(first));
             foreach (PrimitiveObject cube in _selectedCubes)
             {
-                if (cube.ConvertCubeToQuads != first.ConvertCubeToQuads || (cube.CubeQuadFaces & CubeFaces.All) != (first.CubeQuadFaces & CubeFaces.All))
+                if (cube.ConvertCubeToQuads != first.ConvertCubeToQuads)
+                {
+                    _selectionMixed = true;
+                    break;
+                }
+
+                List<int> faces = PrimitiveMeshUtility.GetEffectiveFaceIndices(cube, GetMeshFaces(cube));
+                if (!FaceSetsEqual(faces, firstFaces))
                 {
                     _selectionMixed = true;
                     break;
@@ -611,7 +793,69 @@ namespace Assets.Scripts.Tools.Editor
             }
 
             if (loadFaces && !_selectionMixed)
-                _faces = first.CubeQuadFaces & CubeFaces.All;
+                SetSelectedFaces(firstFaces);
+        }
+
+        private void SetSelectedFaces(IEnumerable<int> faces)
+        {
+            _selectedFaces.Clear();
+            if (faces != null)
+            {
+                foreach (int face in faces)
+                {
+                    if (face >= 0 && face < _previewFaces.Length)
+                        _selectedFaces.Add(face);
+                }
+            }
+
+            _selectionOverlayDirty = true;
+        }
+
+        private static bool FaceSetsEqual(IReadOnlyCollection<int> a, IReadOnlyCollection<int> b)
+        {
+            if (a.Count != b.Count)
+                return false;
+
+            HashSet<int> lookup = new(a);
+            foreach (int value in b)
+            {
+                if (!lookup.Contains(value))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static PrimitiveToyType ResolveSelectionType(List<PrimitiveObject> selected)
+        {
+            GameObject active = Selection.activeGameObject;
+            if (active != null)
+            {
+                PrimitiveObject primitive = active.GetComponentInParent<PrimitiveObject>();
+                if (primitive != null && selected.Contains(primitive))
+                    return primitive.PrimitiveType;
+            }
+
+            return selected[0].PrimitiveType;
+        }
+
+        private void UpdatePreviewShape()
+        {
+            PrimitiveToyType type = _selectedCubes.Count > 0 ? _selectedCubes[0].PrimitiveType : PrimitiveToyType.Cube;
+            Mesh mesh = PrimitiveMeshUtility.GetBuiltinMesh(type);
+            bool changed = type != _previewType || _previewMesh != mesh;
+            _previewType = type;
+
+            if (!changed && _previewMesh != null)
+                return;
+
+            _previewMesh = mesh;
+            _previewFaces = PrimitiveMeshUtility.GetFaces(mesh);
+            _previewSize = mesh != null ? mesh.bounds.size : Vector3.one;
+            _selectedFaces.RemoveWhere(index => index < 0 || index >= _previewFaces.Length);
+            _selectionOverlayDirty = true;
+            _hoverOverlayDirty = true;
+            _hoverPreviewFaceIndex = NoFace;
         }
 
         private static List<PrimitiveObject> GetSelectedCubes(bool includeChildren)
@@ -640,7 +884,7 @@ namespace Assets.Scripts.Tools.Editor
 
         private static void AddCube(PrimitiveObject cube, HashSet<PrimitiveObject> seen, List<PrimitiveObject> result)
         {
-            if (cube == null || cube.PrimitiveType != PrimitiveType.Cube)
+            if (cube == null || !PrimitiveMeshUtility.SupportsQuadConversion(cube.PrimitiveType))
                 return;
 
             if (!cube.gameObject.scene.IsValid())
@@ -652,20 +896,25 @@ namespace Assets.Scripts.Tools.Editor
 
         private void ApplyFacesToSelected()
         {
-            if (_selectedCubes.Count == 0 || _faces == CubeFaces.None)
+            if (_selectedCubes.Count == 0 || _selectedFaces.Count == 0)
                 return;
+
+            List<int> faces = new(_selectedFaces);
+            faces.Sort();
 
             Object[] undoObjects = new Object[_selectedCubes.Count];
             for (int i = 0; i < _selectedCubes.Count; i++)
                 undoObjects[i] = _selectedCubes[i];
 
-            Undo.RecordObjects(undoObjects, "Cube to Quad Faces");
+            Undo.RecordObjects(undoObjects, "Apply Quad Export Faces");
             HashSet<Scene> scenes = new();
 
             foreach (PrimitiveObject cube in _selectedCubes)
             {
                 cube.ConvertCubeToQuads = true;
-                cube.CubeQuadFaces = _faces;
+                cube.QuadMeshFaces ??= new List<int>();
+                cube.QuadMeshFaces.Clear();
+                cube.QuadMeshFaces.AddRange(faces);
                 EditorUtility.SetDirty(cube);
 
                 if (PrefabUtility.IsPartOfPrefabInstance(cube))
@@ -690,7 +939,7 @@ namespace Assets.Scripts.Tools.Editor
             for (int i = 0; i < _selectedCubes.Count; i++)
                 undoObjects[i] = _selectedCubes[i];
 
-            Undo.RecordObjects(undoObjects, "Clear Cube to Quad Conversion");
+            Undo.RecordObjects(undoObjects, "Clear Quad Conversion");
             HashSet<Scene> scenes = new();
 
             foreach (PrimitiveObject cube in _selectedCubes)
@@ -735,37 +984,11 @@ namespace Assets.Scripts.Tools.Editor
             _preview.lights[0].intensity = 1.1f;
             _preview.lights[1].intensity = 0.6f;
 
-            _previewMesh = CreateQuadMesh();
             _materialFace = CreatePreviewMaterial(new Color(0.28f, 0.33f, 0.40f));
             _materialSelected = CreatePreviewMaterial(new Color(0.20f, 0.85f, 0.40f));
             _materialHover = CreatePreviewMaterial(new Color(1.00f, 0.82f, 0.20f));
+            UpdatePreviewShape();
             UpdatePreviewCamera();
-        }
-
-        private static Mesh CreateQuadMesh()
-        {
-            Mesh mesh = new()
-            {
-                hideFlags = HideFlags.HideAndDontSave,
-                vertices = new[]
-                {
-                    new Vector3(-0.5f, -0.5f, 0f),
-                    new Vector3(0.5f, -0.5f, 0f),
-                    new Vector3(-0.5f, 0.5f, 0f),
-                    new Vector3(0.5f, 0.5f, 0f)
-                },
-                normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back },
-                uv = new[]
-                {
-                    new Vector2(0f, 0f),
-                    new Vector2(1f, 0f),
-                    new Vector2(0f, 1f),
-                    new Vector2(1f, 1f)
-                },
-                triangles = new[] { 0, 2, 1, 2, 3, 1 }
-            };
-            mesh.RecalculateBounds();
-            return mesh;
         }
 
         private static Material CreatePreviewMaterial(Color color)
@@ -822,11 +1045,15 @@ namespace Assets.Scripts.Tools.Editor
             _preview?.Cleanup();
             _preview = null;
 
-            DestroyImmediateSafe(_previewMesh);
+            DestroyImmediateSafe(_selectionOverlayMesh);
+            DestroyImmediateSafe(_hoverOverlayMesh);
             DestroyImmediateSafe(_materialFace);
             DestroyImmediateSafe(_materialSelected);
             DestroyImmediateSafe(_materialHover);
             _previewMesh = null;
+            _previewFaces = Array.Empty<PrimitiveMeshFace>();
+            _selectionOverlayMesh = null;
+            _hoverOverlayMesh = null;
             _materialFace = null;
             _materialSelected = null;
             _materialHover = null;
@@ -894,7 +1121,7 @@ namespace Assets.Scripts.Tools.Editor
 
             foreach (PrimitiveObject cube in FindObjectsByType<PrimitiveObject>(FindObjectsSortMode.None))
             {
-                if (!IsConvertedCube(cube))
+                if (!IsConvertedPrimitive(cube))
                     continue;
 
                 if (cube.GetComponentInParent<Builder>() == null)
@@ -902,34 +1129,48 @@ namespace Assets.Scripts.Tools.Editor
 
                 HighlightedCubes.Add(cube);
             }
+
+            HighlightedSelection.Clear();
+            foreach (GameObject selected in Selection.gameObjects)
+            {
+                if (selected == null)
+                    continue;
+
+                PrimitiveObject primitive = selected.GetComponentInParent<PrimitiveObject>();
+                if (primitive != null && HighlightedCubes.Contains(primitive) && !HighlightedSelection.Contains(primitive))
+                    HighlightedSelection.Add(primitive);
+            }
         }
 
-        private static bool IsConvertedCube(PrimitiveObject cube) =>
-            cube != null && cube.PrimitiveType == PrimitiveType.Cube && cube.ConvertCubeToQuads && (cube.CubeQuadFaces & CubeFaces.All) != CubeFaces.None;
+        private static bool IsConvertedPrimitive(PrimitiveObject primitive) =>
+            primitive != null && PrimitiveMeshUtility.SupportsQuadConversion(primitive.PrimitiveType) && primitive.ConvertCubeToQuads && PrimitiveMeshUtility.GetEffectiveFaceIndices(primitive, GetMeshFaces(primitive)).Count > 0;
 
         private static void UpdateSceneHover(SceneView sceneView, Event e)
         {
             GameObject picked = HandleUtility.PickGameObject(e.mousePosition, false);
             PrimitiveObject cube = picked != null ? picked.GetComponentInParent<PrimitiveObject>() : null;
 
-            if (cube == null || !IsConvertedCube(cube) || cube.GetComponentInParent<Builder>() == null)
+            if (cube == null || !IsConvertedPrimitive(cube) || cube.GetComponentInParent<Builder>() == null)
             {
                 ClearSceneHover(sceneView);
                 return;
             }
 
+            Mesh mesh = PrimitiveMeshUtility.GetMesh(cube);
+            Transform transform = cube.transform;
             Ray ray = HandleUtility.GUIPointToWorldRay(e.mousePosition);
-            if (!CubeFaceUtility.TryPickFace(cube.transform, ray, out CubeFaceInfo info))
+            Ray localRay = new(transform.InverseTransformPoint(ray.origin), transform.InverseTransformDirection(ray.direction));
+            if (!PrimitiveMeshUtility.TryPickFace(mesh, localRay, out int faceIndex))
             {
                 ClearSceneHover(sceneView);
                 return;
             }
 
-            if (_hoverCube == cube && _hasHoverFace && _hoverFace.Face == info.Face)
+            if (_hoverCube == cube && _hasHoverFace && _hoverSceneFaceIndex == faceIndex)
                 return;
 
             _hoverCube = cube;
-            _hoverFace = info;
+            _hoverSceneFaceIndex = faceIndex;
             _hasHoverFace = true;
             sceneView.Repaint();
         }
@@ -941,7 +1182,7 @@ namespace Assets.Scripts.Tools.Editor
 
             _hoverCube = null;
             _hasHoverFace = false;
-            _hoverFace = default;
+            _hoverSceneFaceIndex = -1;
             sceneView.Repaint();
         }
 
@@ -964,24 +1205,32 @@ namespace Assets.Scripts.Tools.Editor
                         continue;
 
                     Transform cubeTransform = cube.transform;
+                    Mesh mesh = PrimitiveMeshUtility.GetMesh(cube);
+                    PrimitiveMeshFace[] faces = PrimitiveMeshUtility.GetFaces(mesh);
+                    List<int> selectedFaces = PrimitiveMeshUtility.GetEffectiveFaceIndices(cube, faces);
                     bool hoveredCube = cube == _hoverCube;
                     Color wireColor = hoveredCube ? ColCubeWireHover : ColCubeWire;
 
                     Handles.matrix = cubeTransform.localToWorldMatrix;
                     Handles.color = wireColor;
                     Handles.zTest = CompareFunction.Always;
-                    Handles.DrawWireCube(Vector3.zero, Vector3.one);
+                    Handles.DrawWireCube(Vector3.zero, mesh != null ? mesh.bounds.size : Vector3.one);
                     Handles.matrix = Matrix4x4.identity;
                     Handles.zTest = CompareFunction.LessEqual;
 
-                    foreach (CubeFaceInfo info in CubeFaceUtility.Enumerate(cube.CubeQuadFaces))
+                    bool showFaces = hoveredCube || HighlightedSelection.Contains(cube) || cube.PrimitiveType == PrimitiveToyType.Cube;
+                    if (!showFaces)
+                        continue;
+
+                    foreach (int faceIndex in selectedFaces)
                     {
-                        bool hoveredFace = hoveredCube && _hasHoverFace && _hoverFace.Face == info.Face;
-                        DrawSceneFace(cubeTransform, info, hoveredFace);
+                        bool hoveredFace = hoveredCube && _hasHoverFace && _hoverSceneFaceIndex == faceIndex;
+                        DrawSceneFace(cube, faces[faceIndex], hoveredFace);
                     }
 
-                    if (hoveredCube && _hasHoverFace && (cube.CubeQuadFaces & _hoverFace.Face) == 0)
-                        DrawSceneFace(cubeTransform, _hoverFace, true, unselected: true);
+                    if (hoveredCube && _hasHoverFace && _hoverSceneFaceIndex >= 0 &&
+                        _hoverSceneFaceIndex < faces.Length && !selectedFaces.Contains(_hoverSceneFaceIndex))
+                        DrawSceneFace(cube, faces[_hoverSceneFaceIndex], true, unselected: true);
                 }
             }
             finally
@@ -992,13 +1241,14 @@ namespace Assets.Scripts.Tools.Editor
             }
         }
 
-        private static void DrawSceneFace(Transform cubeTransform, CubeFaceInfo info, bool hovered, bool unselected = false)
+        private static void DrawSceneFace(PrimitiveObject primitive, PrimitiveMeshFace face, bool hovered, bool unselected = false)
         {
-            CubeFaceUtility.GetWorldCorners(cubeTransform, info, CornerBuffer);
-            Vector3 normal = CubeFaceUtility.GetWorldNormal(cubeTransform, info);
-            float offset = HandleUtility.GetHandleSize(CornerBuffer[0]) * 0.01f;
-            for (int i = 0; i < CornerBuffer.Length; i++)
-                CornerBuffer[i] += normal * offset;
+            Transform cubeTransform = primitive.transform;
+            Vector3 normal = cubeTransform.TransformDirection(face.Normal).normalized;
+            Vector3[] world = new Vector3[face.Vertices.Length];
+            float offset = HandleUtility.GetHandleSize(cubeTransform.position) * 0.002f;
+            for (int i = 0; i < world.Length; i++)
+                world[i] = cubeTransform.TransformPoint(face.Vertices[i]) + normal * offset;
 
             Color fill;
             Color outline;
@@ -1018,12 +1268,29 @@ namespace Assets.Scripts.Tools.Editor
                 outline = ColFaceOutline;
             }
 
-            Handles.DrawSolidRectangleWithOutline(CornerBuffer, fill, outline);
+            if (world.Length == 4)
+            {
+                Handles.DrawSolidRectangleWithOutline(world, fill, outline);
+                return;
+            }
+
+            Handles.color = fill;
+            Handles.DrawAAConvexPolygon(world);
+
+            Vector3[] loop = new Vector3[world.Length + 1];
+            world.CopyTo(loop, 0);
+            loop[world.Length] = world[0];
+            Handles.color = outline;
+            Handles.DrawAAPolyLine(loop);
         }
 
         private static void DrawSceneTooltip(SceneView sceneView, Event e)
         {
             if (!_hasHoverFace || _hoverCube == null)
+                return;
+
+            PrimitiveMeshFace[] faces = GetMeshFaces(_hoverCube);
+            if (_hoverSceneFaceIndex < 0 || _hoverSceneFaceIndex >= faces.Length)
                 return;
 
             _sceneTooltipStyle ??= new GUIStyle(EditorStyles.helpBox)
@@ -1034,9 +1301,11 @@ namespace Assets.Scripts.Tools.Editor
                 padding = new RectOffset(6, 6, 4, 4)
             };
 
-            bool selected = (_hoverCube.CubeQuadFaces & _hoverFace.Face) != 0;
+            PrimitiveMeshFace face = faces[_hoverSceneFaceIndex];
+            List<int> effective = PrimitiveMeshUtility.GetEffectiveFaceIndices(_hoverCube, faces);
+            bool selected = effective.Contains(face.Index);
             string state = selected ? "Exports as a Quad" : "Not exported (face omitted)";
-            string text = $"<b>{_hoverCube.name}</b>\n{_hoverFace.DisplayName}: {state}\nExported faces: {CubeFaceUtility.Describe(_hoverCube.CubeQuadFaces)}\n<i>Conversion is applied only in the exported schematic.</i>";
+            string text = $"<b>{_hoverCube.name}</b> ({_hoverCube.PrimitiveType})\nFace {face.Index} ({PrimitiveMeshUtility.DescribeFace(face)}-facing): {state}\nSelected faces: {effective.Count}\n<i>Conversion is applied only in the exported schematic.</i>";
 
             const float width = 280f;
             float height = _sceneTooltipStyle.CalcHeight(new GUIContent(text), width);

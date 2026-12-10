@@ -104,7 +104,7 @@ namespace Assets.Scripts.Binary
 
             if (lod.Primitives is not null)
             {
-                foreach (PrimitiveType primitive in lod.Primitives)
+                foreach (PrimitiveToyType primitive in lod.Primitives)
                     packed.Primitives.Add((int)primitive);
             }
 
@@ -191,11 +191,11 @@ namespace Assets.Scripts.Binary
             YamlLOD lod = new()
             {
                 Bounds = packed.Bounds,
-                Primitives = new List<PrimitiveType>(),
+                Primitives = new List<PrimitiveToyType>(),
             };
 
             foreach (int primitive in packed.Primitives)
-                lod.Primitives.Add((PrimitiveType)primitive);
+                lod.Primitives.Add((PrimitiveToyType)primitive);
 
             return lod;
         }

@@ -23,6 +23,35 @@ namespace Assets.Scripts
     [ExecuteInEditMode]
     public class Builder : MonoBehaviour
     {
+        [CustomEditor(typeof(Builder))]
+        public class BuilderEditor : Editor
+        {
+            private static readonly GUIContent HeaderLabel = new("Schematic Data", "The data associated with this schematic.");
+            private static readonly GUIContent QuadCountLabel = new("Quad Count", "Total number of quads in this schematic.");
+
+            public override void OnInspectorGUI()
+            {
+                serializedObject.Update();
+                DrawPropertiesExcluding(serializedObject, "m_Script");
+                serializedObject.ApplyModifiedProperties();
+
+                EditorGUILayout.Space(10);
+                DrawSchematicData((Builder)target);
+            }
+
+            private void DrawSchematicData(Builder builder)
+            {
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    EditorGUILayout.LabelField(HeaderLabel, EditorStyles.boldLabel);
+                    EditorGUILayout.LabelField(
+                        QuadCountLabel,
+                        new GUIContent(builder.CalculateQuadCount().ToString("N0"))
+                    );
+                }
+            }
+        }
+
         public static event Action<Builder, YamlSchematic> OnSchematicCompiled;
 
         private Config config;
@@ -179,18 +208,36 @@ namespace Assets.Scripts
 
                 List<YamlCustomObject> target = block.ServerSide ? serverObjects : objects;
 
-                if (block is PrimitiveObject primitive && primitive.PrimitiveType == PrimitiveType.Cube && primitive.ConvertCubeToQuads)
+                if (block is PrimitiveObject primitive && PrimitiveMeshUtility.SupportsQuadConversion(primitive.PrimitiveType) && primitive.ConvertCubeToQuads)
                 {
-                    CubeFaces selectedFaces = primitive.CubeQuadFaces & CubeFaces.All;
-                    if (selectedFaces == CubeFaces.None)
+                    Mesh primitiveMesh = PrimitiveMeshUtility.GetMesh(primitive);
+                    PrimitiveMeshFace[] meshFaces = PrimitiveMeshUtility.GetFaces(primitiveMesh);
+                    List<int> selectedFaces = PrimitiveMeshUtility.GetEffectiveFaceIndices(primitive, meshFaces);
+                    if (selectedFaces.Count == 0)
                     {
-                        Debug.LogWarning($"[Builder] Cube '{primitive.Name}' is marked for quad conversion but has no faces selected. Exporting it as a Cube.");
+                        Debug.LogWarning($"[Builder] {primitive.PrimitiveType} '{primitive.Name}' is marked for quad conversion but has no faces selected. Exporting it as a {primitive.PrimitiveType}.");
                     }
                     else
                     {
                         bool needsAnchor = hasAnimator || hasTool || HasObjectChildren(primitive);
-                        CompileCubeAsQuads(primitive, needsAnchor, target, NewSyntheticId, selectedFaces);
-                        continue;
+                        if (primitive.PrimitiveType == PrimitiveToyType.Cube)
+                        {
+                            CubeFaces cubeFaces = PrimitiveMeshUtility.GetDirectionsForFaces(meshFaces, selectedFaces);
+                            if (cubeFaces == CubeFaces.None)
+                            {
+                                Debug.LogWarning($"[Builder] Cube '{primitive.Name}' has no valid cube faces selected. Exporting it as a Cube.");
+                            }
+                            else
+                            {
+                                CompileCubeAsQuads(primitive, needsAnchor, target, NewSyntheticId, cubeFaces);
+                                continue;
+                            }
+                        }
+                        else
+                        {
+                            CompilePrimitiveAsQuads(primitive, primitiveMesh, meshFaces, selectedFaces, needsAnchor, target, NewSyntheticId);
+                            continue;
+                        }
                     }
                 }
 
@@ -223,6 +270,71 @@ namespace Assets.Scripts
             }
 
             return false;
+        }
+
+        private void CompilePrimitiveAsQuads(PrimitiveObject primitive, Mesh mesh, PrimitiveMeshFace[] meshFaces, List<int> selectedFaces, bool needsAnchor, List<YamlCustomObject> target, Func<int> newSyntheticId)
+        {
+            int parentId = primitive.ParentId;
+
+            if (needsAnchor)
+            {
+                target.Add(new YamlCustomObject
+                {
+                    ObjectId = primitive.ObjectId,
+                    ParentId = primitive.ParentId,
+                    Name = primitive.Name,
+                    Position = primitive.Position,
+                    Rotation = primitive.Rotation,
+                    Scale = primitive.Scale,
+                    IsStatic = primitive.Static,
+                    MovementSmoothing = primitive.MovementSmoothing,
+                    ObjectType = ObjectType.GameObject,
+                    AnimatorName = primitive.AnimatorName ?? string.Empty,
+                    Values = new Dictionary<string, object>(),
+                    Tools = CompileTools(primitive)
+                });
+
+                parentId = primitive.ObjectId;
+            }
+
+            bool firstQuad = true;
+            foreach (int faceIndex in selectedFaces)
+            {
+                PrimitiveMeshFace face = meshFaces[faceIndex];
+                int subIndex = 0;
+                foreach (PrimitiveQuad quad in PrimitiveMeshUtility.BuildQuads(mesh, face))
+                {
+                    (Vector3 position, Vector3 rotation, Vector3 scale) = PrimitiveMeshUtility.GetQuadTransform(primitive.transform, quad, needsAnchor);
+
+                    Dictionary<string, object> values = primitive.Properties != null
+                        ? new Dictionary<string, object>(primitive.Properties)
+                        : new Dictionary<string, object>();
+
+                    values["PrimitiveType"] = PrimitiveToyType.Quad;
+
+                    int objectId = !needsAnchor && firstQuad ? primitive.ObjectId : newSyntheticId();
+                    string faceLabel = subIndex == 0 ? $"Face {faceIndex}" : $"Face {faceIndex}.{subIndex}";
+
+                    target.Add(new YamlCustomObject
+                    {
+                        ObjectId = objectId,
+                        ParentId = parentId,
+                        Name = $"{primitive.Name} [{faceLabel}]",
+                        Position = position,
+                        Rotation = rotation,
+                        Scale = scale,
+                        IsStatic = primitive.Static,
+                        MovementSmoothing = primitive.MovementSmoothing,
+                        ObjectType = ObjectType.Primitive,
+                        AnimatorName = string.Empty,
+                        Values = values,
+                        Tools = new List<YamlTool>()
+                    });
+
+                    firstQuad = false;
+                    subIndex++;
+                }
+            }
         }
 
         private void CompileCubeAsQuads(PrimitiveObject cube, bool needsAnchor, List<YamlCustomObject> target, Func<int> newSyntheticId, CubeFaces faces)
@@ -267,7 +379,7 @@ namespace Assets.Scripts
                     ? new Dictionary<string, object>(cube.Properties)
                     : new Dictionary<string, object>();
 
-                values["PrimitiveType"] = PrimitiveType.Quad;
+                values["PrimitiveType"] = PrimitiveToyType.Quad;
 
                 int objectId = !needsAnchor && firstQuad ? cube.ObjectId : newSyntheticId();
 
@@ -468,6 +580,42 @@ namespace Assets.Scripts
                 DeleteDirectory(dir);
 
             Directory.Delete(path, false);
+        }
+
+        private int CalculateQuadCount()
+        {
+            int num = 0;
+            foreach (PrimitiveObject prim in GetComponentsInChildren<PrimitiveObject>())
+            {
+                switch (prim.PrimitiveType)
+                {
+                    case PrimitiveToyType.Cube:
+                        num += 6;
+                        break;
+
+                    case PrimitiveToyType.Quad:
+                        num += 1;
+                        break;
+
+                    case PrimitiveToyType.Plane:
+                        num += 198;
+                        break;
+
+                    case PrimitiveToyType.Sphere:
+                        num += 768;
+                        break;
+
+                    case PrimitiveToyType.Cylinder:
+                        num += 78;
+                        break;
+
+                    case PrimitiveToyType.Capsule:
+                        num += 828;
+                        break;
+                }
+            }
+
+            return num;
         }
     }
 }

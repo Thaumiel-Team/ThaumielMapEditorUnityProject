@@ -8,11 +8,12 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: SCPSLHCZButton_HCZButton_Normal
-  m_Shader: {fileID: 4800000, guid: 36a5b76716b4eb24bab69fcd19972ded, type: 3}
+  m_Shader: {fileID: 4800000, guid: 62767511771e5794b92907f6af799916, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
   - _DISABLE_SSR_TRANSPARENT
+  - _RECOLOR_NONE
   m_InvalidKeywords:
   - _EMISSIVE_COLOR_MAP
   - _MASKMAP
@@ -35,11 +36,11 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
       _BaseColorMap:
-        m_Texture: {fileID: 2800000, guid: 76e9cbfae680a454c94d788a907cd320, type: 3}
+        m_Texture: {fileID: 2800000, guid: efb01d001eacd5449a611ce3546072b0, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _EmissionMap:
-        m_Texture: {fileID: 2800000, guid: 0feea85a4a87b0a4c88074f46375a42c, type: 3}
+        m_Texture: {fileID: 2800000, guid: ff23be5a1a6b9084887765018462a95a, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _HDRPLit_9ccede5c759f47328be7a7de0be3904b_DetailMap_913208011_Texture2D:
@@ -47,11 +48,11 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _MaskMap:
-        m_Texture: {fileID: 2800000, guid: 2606db10f6e655e4c98d2466de3d4476, type: 3}
+        m_Texture: {fileID: 2800000, guid: 64866a487c771444884c8400b83d6be1, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _NormalMap:
-        m_Texture: {fileID: 2800000, guid: 5434b0b64544f8044b1035a24cb59ae3, type: 3}
+        m_Texture: {fileID: 2800000, guid: 766ae3a193a6b604b8c570396be3b440, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       unity_Lightmaps:
@@ -209,6 +210,7 @@ Material:
       _Pierceable: 0
       _PresetsShown: 0
       _PulsateEmission: 0
+      _RECOLOR: 0
       _RainIntensity: 1
       _RainIntensityFromGlobal: 0
       _RayTracing: 0
