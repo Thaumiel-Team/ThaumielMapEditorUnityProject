@@ -18,6 +18,7 @@ namespace Assets.Scripts.Binary
                 FileName = schematic.FileName ?? string.Empty,
                 Rotation = Quaternion.Euler(schematic.Rotation),
                 Scale = schematic.Scale,
+                Info = schematic.Info
             };
 
             foreach (YamlCustomObject obj in schematic.Objects)
@@ -119,6 +120,7 @@ namespace Assets.Scripts.Binary
                 FileName = packed.FileName ?? string.Empty,
                 Rotation = packed.Rotation.eulerAngles,
                 Scale = packed.Scale,
+                Info = packed.Info
             };
 
             foreach (PackedObject obj in packed.Objects)

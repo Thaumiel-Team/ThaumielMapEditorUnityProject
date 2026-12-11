@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -13,6 +14,7 @@ namespace Assets.Scripts.Yaml
         public List<YamlCustomObject> Objects { get; set; } = new();
         public List<YamlCustomObject> ServerSideObjects { get; set; } = new();
         public List<YamlLOD> LOD { get; set; } = new();
+        public Dictionary<string, string> Info { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 }
 #endif

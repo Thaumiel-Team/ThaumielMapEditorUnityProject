@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using Assets.Scripts.Components;
@@ -56,8 +57,64 @@ namespace Assets.Scripts
 
         private Config config;
 
+        [Serializable]
+        public class SchematicInfoEntry
+        {
+            public string Key;
+
+            public string Value;
+        }
+
+        [field: SerializeField]
+        public List<SchematicInfoEntry> Info { get; set; } = new();
+
         [field: SerializeField]
         public List<YamlLOD> LODSettings { get; set; } = new();
+
+        public void SetInfo(string key, string value)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                return;
+
+            foreach (SchematicInfoEntry entry in Info)
+            {
+                if (entry == null || !string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                entry.Key = key;
+                entry.Value = value ?? string.Empty;
+                return;
+            }
+
+            Info.Add(new SchematicInfoEntry { Key = key, Value = value ?? string.Empty });
+        }
+
+        public string GetInfo(string key)
+        {
+            foreach (SchematicInfoEntry entry in Info)
+            {
+                if (entry != null && string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase))
+                    return entry.Value;
+            }
+
+            return null;
+        }
+
+        private Dictionary<string, string> CompileInfo()
+        {
+            Dictionary<string, string> result = new(StringComparer.OrdinalIgnoreCase);
+
+            foreach (SchematicInfoEntry entry in Info)
+            {
+                if (entry == null || string.IsNullOrWhiteSpace(entry.Key))
+                    continue;
+
+                result[entry.Key] = entry.Value ?? string.Empty;
+            }
+
+            return result;
+        }
+
 
         private static readonly Color[] LodColors = new Color[]
         {
@@ -71,33 +128,82 @@ namespace Assets.Scripts
 
         private void OnDrawGizmosSelected()
         {
-            if (LODSettings == null)
-                return;
+            int colorOffset = 0;
 
-            for (int i = 0; i < LODSettings.Count; i++)
+            if (LODSettings != null)
             {
-                YamlLOD lod = LODSettings[i];
-                if (lod == null)
-                    continue;
-
-                Color lodColor = LodColors[i % LodColors.Length];
-
-                Gizmos.color = lodColor;
-                Gizmos.matrix = Matrix4x4.TRS(transform.position, transform.rotation, transform.lossyScale);
-                Gizmos.DrawWireCube(Vector3.zero, lod.Bounds);
-
-                if (lod.Primitives == null)
-                    continue;
-
-                Gizmos.matrix = Matrix4x4.identity;
-
-                foreach (PrimitiveObject primitive in GetComponentsInChildren<PrimitiveObject>())
+                for (int i = 0; i < LODSettings.Count; i++)
                 {
-                    if (!lod.Primitives.Contains(primitive.PrimitiveType))
+                    YamlLOD lod = LODSettings[i];
+                    if (lod == null)
                         continue;
 
-                    DrawCulledX(primitive.transform, lodColor);
+                    Color lodColor = LodColors[i % LodColors.Length];
+
+                    Gizmos.color = lodColor;
+                    Gizmos.matrix = Matrix4x4.TRS(transform.position, transform.rotation, transform.lossyScale);
+                    Gizmos.DrawWireCube(Vector3.zero, lod.Bounds);
+
+                    if (lod.Primitives == null)
+                        continue;
+
+                    Gizmos.matrix = Matrix4x4.identity;
+
+                    foreach (PrimitiveObject primitive in GetComponentsInChildren<PrimitiveObject>())
+                    {
+                        if (!lod.Primitives.Contains(primitive.PrimitiveType))
+                            continue;
+
+                        DrawCulledX(primitive.transform, lodColor);
+                    }
                 }
+
+                colorOffset = LODSettings.Count;
+            }
+
+            DrawTriangleLodGizmos(colorOffset);
+        }
+
+        private void DrawTriangleLodGizmos(int colorOffset)
+        {
+            int index = 0;
+
+            foreach ((string _, Vector3 bounds) in ParseTriangleLodEntries(GetInfo("trilodschm")))
+            {
+                if (bounds.x <= 0f || bounds.y <= 0f || bounds.z <= 0f)
+                    continue;
+
+                Gizmos.color = LodColors[(colorOffset + index) % LodColors.Length];
+                Gizmos.matrix = Matrix4x4.TRS(transform.position, transform.rotation, transform.lossyScale);
+                Gizmos.DrawWireCube(Vector3.zero, bounds);
+
+                index++;
+            }
+        }
+
+        private static IEnumerable<(string Name, Vector3 Bounds)> ParseTriangleLodEntries(string info)
+        {
+            if (string.IsNullOrWhiteSpace(info))
+                yield break;
+
+            int cursor = 0;
+
+            while (cursor < info.Length)
+            {
+                int open = info.IndexOf('[', cursor);
+                if (open < 0)
+                    yield break;
+
+                int close = info.IndexOf(']', open + 1);
+                if (close < 0)
+                    yield break;
+
+                string[] parts = info.Substring(open + 1, close - open - 1).Split(',');
+
+                if (parts.Length >= 4 && float.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float x) && float.TryParse(parts[2].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float y) && float.TryParse(parts[3].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float z))
+                    yield return (parts[0].Trim(), new Vector3(x, y, z));
+
+                cursor = close + 1;
             }
         }
 
@@ -137,7 +243,8 @@ namespace Assets.Scripts
                 Scale = transform.localScale,
                 Objects = objects,
                 ServerSideObjects = serverObjects,
-                LOD = LODSettings
+                LOD = LODSettings,
+                Info = CompileInfo()
             };
 
             if (config.ExportUsingBinary)
@@ -169,8 +276,8 @@ namespace Assets.Scripts
             ServerSide serverSide = GetComponentInChildren<ServerSide>();
             Dictionary<string, string> animationBundles = BuildAnimationBundles(directoryPath);
 
-            ObjectBase[] blocks = GetComponentsInChildren<ObjectBase>();
-            Transform[] transforms = GetComponentsInChildren<Transform>();
+            ObjectBase[] blocks = GetComponentsInChildren<ObjectBase>(true);
+            Transform[] transforms = GetComponentsInChildren<Transform>(true);
             HashSet<int> usedObjectIds = new(transforms.Length + 1);
             foreach (Transform child in transforms)
                 usedObjectIds.Add(child.gameObject.GetInstanceID());
@@ -190,6 +297,9 @@ namespace Assets.Scripts
 
             foreach (ObjectBase block in blocks)
             {
+                if (block == null || GetOwningBuilder(block.transform) != this)
+                    continue;
+
                 bool isServerSide = block.TryGetComponent(out ServerSide _) || (serverSide != null && block.transform.IsChildOf(serverSide.transform));
                 bool hasAnimator = block.TryGetComponent(out Animator animator) && animator.runtimeAnimatorController != null;
                 bool hasTool = block.TryGetComponent(out ToolBase _);
@@ -259,6 +369,17 @@ namespace Assets.Scripts
             }
 
             return (objects, serverObjects);
+        }
+
+        private static Builder GetOwningBuilder(Transform target)
+        {
+            for (Transform current = target; current != null; current = current.parent)
+            {
+                if (current.TryGetComponent(out Builder builder))
+                    return builder;
+            }
+
+            return null;
         }
 
         private static bool HasObjectChildren(PrimitiveObject primitive)
@@ -585,8 +706,11 @@ namespace Assets.Scripts
         private int CalculateQuadCount()
         {
             int num = 0;
-            foreach (PrimitiveObject prim in GetComponentsInChildren<PrimitiveObject>())
+            foreach (PrimitiveObject prim in GetComponentsInChildren<PrimitiveObject>(true))
             {
+                if (GetOwningBuilder(prim.transform) != this)
+                    continue;
+
                 switch (prim.PrimitiveType)
                 {
                     case PrimitiveToyType.Cube:
@@ -611,6 +735,14 @@ namespace Assets.Scripts
 
                     case PrimitiveToyType.Capsule:
                         num += 828;
+                        break;
+
+                    case PrimitiveToyType.Triangle or PrimitiveToyType.Triangle90:
+                        num += 1;
+                        break;
+
+                    case PrimitiveToyType.TriangleSolid or PrimitiveToyType.Triangle90Solid:
+                        num += 2;
                         break;
                 }
             }

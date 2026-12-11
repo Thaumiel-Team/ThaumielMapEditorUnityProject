@@ -340,6 +340,7 @@ namespace Assets.Scripts
                 ObjectType.BarbedWire => LoadPartPrefab("Barbed Wire.prefab"),
                 ObjectType.Phone => LoadPartPrefab("Phone.prefab"),
                 ObjectType.Generator => LoadPartPrefab("Generator.prefab"),
+                ObjectType.MetalDetector => LoadPartPrefab("MetalDetector.prefab"),
                 _ => null
             };
         }

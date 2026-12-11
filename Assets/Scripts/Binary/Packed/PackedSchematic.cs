@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using MessagePack;
 using UnityEngine;
@@ -30,6 +31,9 @@ namespace Assets.Scripts.Binary
 
         [Key(6)]
         public List<PackedLod> Lod { get; set; } = new();
+
+        [Key(7)]
+        public Dictionary<string, string> Info { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 }
 #endif

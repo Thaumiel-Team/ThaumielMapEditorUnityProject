@@ -27,7 +27,8 @@ namespace Assets.Scripts.Enums
         Tesla = 21,
         Phone = 22,
         BarbedWire = 23,
-        Generator = 24
+        Generator = 24,
+        MetalDetector = 25
     }
 }
 #endif
