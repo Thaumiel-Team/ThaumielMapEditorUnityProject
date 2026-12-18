@@ -362,6 +362,7 @@ namespace Assets.Scripts
                 PrimitiveToyType.Triangle90 => LoadPartPrefab("Primitives/Triangle90.prefab"),
                 PrimitiveToyType.Triangle90Solid => LoadPartPrefab("Primitives/Triangle90Solid.prefab"),
                 PrimitiveToyType.TriangleSolid => LoadPartPrefab("Primitives/TriangleSolid.prefab"),
+                PrimitiveToyType.Cone => LoadPartPrefab("Primitives/Cone.prefab"),
                 _ => null
             };
         }
