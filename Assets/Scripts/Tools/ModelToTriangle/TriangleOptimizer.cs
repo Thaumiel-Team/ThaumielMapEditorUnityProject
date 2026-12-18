@@ -35,6 +35,8 @@ namespace Assets.Scripts.Tools.ModelToTriangle
 
         public bool MergeRegions = true;
         public int MaxRegionRing = 48;
+
+        public bool RemoveInternalFaces;
     }
 
     public sealed class TriangleOptimizer
@@ -420,7 +422,7 @@ namespace Assets.Scripts.Tools.ModelToTriangle
         {
             float cell = Mathf.Max(_settings.WeldDistance, 1e-9f);
             Dictionary<(long, long, long), int> lookup = new();
-            HashSet<(int, int, int)> seen = new();
+            Dictionary<(int, int, int), int> seen = new();
 
             int Weld(Vector3 p)
             {
@@ -448,15 +450,39 @@ namespace Assets.Scripts.Tools.ModelToTriangle
                 if (Vector3.Cross(_positions[b] - _positions[a], _positions[c] - _positions[a]).sqrMagnitude < 1e-14f)
                     continue;
 
-                if (!seen.Add(Canonical(a, b, c)))
+                (int, int, int) key = Canonical(a, b, c);
+                if (seen.ContainsKey(key))
                     continue;
 
+                if (_settings.RemoveInternalFaces)
+                {
+                    (int, int, int) reversed = Canonical(a, c, b);
+
+                    if (seen.TryGetValue(reversed, out int opposite) && _tris[opposite].Alive)
+                    {
+                        KillTriangle(opposite);
+                        seen.Remove(reversed);
+                        continue;
+                    }
+                }
+
                 int id = _tris.Count;
+                seen[key] = id;
                 _tris.Add(new Tri { A = a, B = b, C = c, Color = triangle.Color });
                 _around[a].Add(id);
                 _around[b].Add(id);
                 _around[c].Add(id);
             }
+        }
+
+        private void KillTriangle(int id)
+        {
+            Tri t = _tris[id];
+            t.Alive = false;
+
+            _around[t.A].Remove(id);
+            _around[t.B].Remove(id);
+            _around[t.C].Remove(id);
         }
 
         private static (int, int, int) Canonical(int a, int b, int c)

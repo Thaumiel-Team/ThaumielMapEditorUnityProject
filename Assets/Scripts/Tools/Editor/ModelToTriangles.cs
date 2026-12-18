@@ -30,18 +30,25 @@ namespace Assets.Scripts.Tools.Editor
         {
             public readonly ModelNode Node;
 
-            public readonly Vector3 A, B, C;
+            public readonly Vector3 A, B, C, D;
             public readonly Color Color;
+            public readonly bool IsQuad;
 
-            public SourceTriangle(ModelNode node, Vector3 a, Vector3 b, Vector3 c, Color color)
+            public SourceTriangle(ModelNode node, Vector3 a, Vector3 b, Vector3 c, Color color) : this(node, a, b, c, Vector3.zero, color, false)
+            {
+            }
+
+            public SourceTriangle(ModelNode node, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color, bool isQuad)
             {
                 Node = node;
 
                 A = a;
                 B = b;
                 C = c;
+                D = d;
 
                 Color = color;
+                IsQuad = isQuad;
             }
         }
 
@@ -73,6 +80,9 @@ namespace Assets.Scripts.Tools.Editor
         private float _tolerance = 0.002f;
         private bool _static = true;
         private bool _mergeRegions = true;
+        private bool _useQuads = true;
+        private int _quadCount;
+        private bool _removeInternalFaces;
 
         private float _minSize = 0.0001f;
         private bool _merge = true;
@@ -133,6 +143,7 @@ namespace Assets.Scripts.Tools.Editor
             {
                 _doubleSided = EditorGUILayout.Toggle(new GUIContent("Double Sided", "Adds a second, reversed triangle. Doubles the primitive count."), _doubleSided);
                 _flipFacing = EditorGUILayout.Toggle(new GUIContent("Flip Facing", "Use if the triangles are only visible from inside the model."), _flipFacing);
+                _useQuads = EditorGUILayout.Toggle(new GUIContent("Use Quads", "Merges pairs of triangles that form a flat rectangle into one Quad primitive."), _useQuads);
             }
 
             _scale = Mathf.Max(0.0001f, EditorGUILayout.FloatField("Scale Multiplier", _scale));
@@ -148,6 +159,7 @@ namespace Assets.Scripts.Tools.Editor
                 _flatness = Mathf.Max(0f, EditorGUILayout.DelayedFloatField(new GUIContent("Flatness Tolerance (m)", "How far a surface may bend away from flat and still be merged. Higher merges more, and slightly changes the shape."), _flatness));
                 _colorTolerance = EditorGUILayout.Slider(new GUIContent("Color Tolerance", "How different two neighbouring colors may be and still be merged into one primitive."), _colorTolerance, 0f, 0.3f);
                 _mergeRegions = EditorGUILayout.Toggle(new GUIContent("Merge Regions", "Merges whole coplanar, same colored areas into one outline and retriangulates it. Regions with holes are skipped."), _mergeRegions);
+                _removeInternalFaces = EditorGUILayout.Toggle(new GUIContent("Remove Internal Faces", "Deletes pairs of triangles that sit on top of each other facing opposite ways, like the touching sides of two boxes. Do not use this if the model has thin sheets modeled as two opposite faces, because they would be deleted."), _removeInternalFaces);
             }
 
             EditorGUILayout.Space(6);
@@ -200,7 +212,10 @@ namespace Assets.Scripts.Tools.Editor
                         level.MergeRegions = EditorGUILayout.Toggle("Merge Regions", level.MergeRegions);
 
                         if (_style == TriangleStyle.Flat)
+                        {
                             level.DoubleSided = EditorGUILayout.Toggle("Double Sided", level.DoubleSided);
+                            level.UseQuads = EditorGUILayout.Toggle("Use Quads", level.UseQuads);
+                        }
                     }
                 }
             }
@@ -247,7 +262,11 @@ namespace Assets.Scripts.Tools.Editor
 
                 string skipped = _skippedCount > 0 ? $"\n{_skippedCount:N0} degenerate triangle(s) will be skipped." : string.Empty;
                 string merged = _merge ? $" -> {_mergedCount:N0} after merging" : string.Empty;
-                EditorGUILayout.HelpBox($"{_sourceCount:N0} model triangles{merged} -> {_primitiveCount:N0} primitives{skipped}", _primitiveCount > WarnAt ? MessageType.Warning : MessageType.None);
+                string quads = string.Empty;
+                if (_quadCount > 0)
+                    quads = $" ({_quadCount:N0} quads)";
+
+                EditorGUILayout.HelpBox($"{_sourceCount:N0} model triangles{merged} -> {_primitiveCount:N0} primitives{quads}{skipped}", _primitiveCount > WarnAt ? MessageType.Warning : MessageType.None);
                 if (_primitiveCount > WarnAt)
                     EditorGUILayout.HelpBox("This many primitives can cause lag in game. Consider decimating the model (e.g. Blender's Decimate modifier) first.", MessageType.Warning);
             }
@@ -284,6 +303,7 @@ namespace Assets.Scripts.Tools.Editor
             _error = null;
             _sourceCount = _mergedCount = _primitiveCount = _skippedCount = 0;
             _prepared = new List<SourceTriangle>();
+            _quadCount = 0;
             ClearTextures();
 
             try
@@ -354,6 +374,7 @@ namespace Assets.Scripts.Tools.Editor
             _prepared = new List<SourceTriangle>();
             _sourceCount = _mergedCount = _primitiveCount = _skippedCount = 0;
             _size = Vector3.zero;
+            _quadCount = 0;
 
             if (_model == null)
                 return;
@@ -370,6 +391,12 @@ namespace Assets.Scripts.Tools.Editor
             _mergedCount = _prepared.Count;
             if (_prepared.Count == 0)
                 return;
+
+            foreach (SourceTriangle prepared in _prepared)
+            {
+                if (prepared.IsQuad)
+                    _quadCount++;
+            }
 
             bool hasBounds = false;
             Vector3 min = Vector3.zero;
@@ -450,6 +477,9 @@ namespace Assets.Scripts.Tools.Editor
 
         private int Fit(in SourceTriangle triangle, List<TrianglePlacement> placements, float minSize, bool doubleSided)
         {
+            if (triangle.IsQuad)
+                return FitQuad(triangle, placements, minSize, doubleSided);
+
             bool solid = _style == TriangleStyle.Solid;
             float thickness = _thickness / _scale;
             float minimum = minSize / _scale;
@@ -465,6 +495,32 @@ namespace Assets.Scripts.Tools.Editor
             return added;
         }
 
+        private int FitQuad(in SourceTriangle quad, List<TrianglePlacement> placements, float minSize, bool doubleSided)
+        {
+            float minimum = minSize / _scale;
+            Vector3 b = quad.B;
+            Vector3 d = quad.D;
+
+            if (_flipFacing)
+                (b, d) = (d, b);
+
+            int added = 0;
+
+            if (QuadFitter.TryPlace(quad.A, b, quad.C, d, minimum, out TrianglePlacement placement))
+            {
+                placements.Add(placement);
+                added++;
+            }
+
+            if (doubleSided && QuadFitter.TryPlace(quad.A, d, quad.C, b, minimum, out placement))
+            {
+                placements.Add(placement);
+                added++;
+            }
+
+            return added;
+        }
+
         private List<SourceTriangle> Gather(out int inputCount)
         {
             OptimizerSettings settings = new()
@@ -473,15 +529,18 @@ namespace Assets.Scripts.Tools.Editor
                 ColorTolerance = _colorTolerance,
                 FitTolerance = _tolerance,
                 MinSize = _minSize / _scale,
-                MergeRegions = _mergeRegions
+                MergeRegions = _mergeRegions,
+                RemoveInternalFaces = _removeInternalFaces
             };
 
-            return Gather(_merge, settings, "Merging flat areas...", out inputCount);
+            return Gather(_merge, settings, "Merging flat areas...", _useQuads, out inputCount);
         }
 
-        private List<SourceTriangle> Gather(bool merge, OptimizerSettings settings, string title, out int inputCount)
+        private List<SourceTriangle> Gather(bool merge, OptimizerSettings settings, string title, bool useQuads, out int inputCount)
         {
             List<SourceTriangle> result = new();
+            List<MeshTriangle> leftovers = new();
+            List<MeshQuad> quads = new();
             int total = 0;
 
             if (_model != null)
@@ -511,8 +570,21 @@ namespace Assets.Scripts.Tools.Editor
                         ? TriangleOptimizer.Optimize(buffer, settings, Report)
                         : buffer;
 
-                    foreach (MeshTriangle triangle in final)
-                        result.Add(new SourceTriangle(node, triangle.A, triangle.B, triangle.C, triangle.Color));
+                    if (useQuads && _style == TriangleStyle.Flat && final.Count > 1)
+                    {
+                        QuadMerger.Merge(final, settings.FitTolerance, settings.PlanarTolerance, settings.ColorTolerance, settings.MinSize, leftovers, quads);
+
+                        foreach (MeshQuad quad in quads)
+                            result.Add(new SourceTriangle(node, quad.A, quad.B, quad.C, quad.D, quad.Color, true));
+
+                        foreach (MeshTriangle triangle in leftovers)
+                            result.Add(new SourceTriangle(node, triangle.A, triangle.B, triangle.C, triangle.Color));
+                    }
+                    else
+                    {
+                        foreach (MeshTriangle triangle in final)
+                            result.Add(new SourceTriangle(node, triangle.A, triangle.B, triangle.C, triangle.Color));
+                    }
 
                     foreach (ModelNode child in node.Children)
                         GatherNode(child);
@@ -523,6 +595,23 @@ namespace Assets.Scripts.Tools.Editor
 
             inputCount = total;
             return result;
+        }
+
+        private bool UsesQuads()
+        {
+            if (_style != TriangleStyle.Flat)
+                return false;
+
+            if (_useQuads)
+                return true;
+
+            foreach (TriangleLodLevel level in _lods)
+            {
+                if (level != null && level.Enabled && level.UseQuads)
+                    return true;
+            }
+
+            return false;
         }
 
         private void Convert()
@@ -538,9 +627,20 @@ namespace Assets.Scripts.Tools.Editor
                 return;
 
             Dictionary<PrimitiveToyType, GameObject> prefabs = new();
-            PrimitiveToyType[] types = _style == TriangleStyle.Solid
-                ? new[] { PrimitiveToyType.TriangleSolid, PrimitiveToyType.Triangle90Solid }
-                : new[] { PrimitiveToyType.Triangle, PrimitiveToyType.Triangle90 };
+            List<PrimitiveToyType> types = new();
+            if (_style == TriangleStyle.Solid)
+            {
+                types.Add(PrimitiveToyType.TriangleSolid);
+                types.Add(PrimitiveToyType.Triangle90Solid);
+            }
+            else
+            {
+                types.Add(PrimitiveToyType.Triangle);
+                types.Add(PrimitiveToyType.Triangle90);
+
+                if (UsesQuads())
+                    types.Add(PrimitiveToyType.Quad);
+            }
 
             foreach (PrimitiveToyType type in types)
             {
@@ -645,10 +745,11 @@ namespace Assets.Scripts.Tools.Editor
                 ColorTolerance = _colorTolerance,
                 FitTolerance = _tolerance,
                 MinSize = Mathf.Max(0f, level.MinSize) / _scale,
-                MergeRegions = level.MergeRegions
+                MergeRegions = level.MergeRegions,
+                RemoveInternalFaces = _removeInternalFaces
             };
 
-            List<SourceTriangle> triangles = Gather(true, settings, $"Merging LOD {index}...", out _);
+            List<SourceTriangle> triangles = Gather(true, settings, $"Merging LOD {index}...", level.UseQuads, out _);
             if (triangles.Count == 0)
             {
                 Debug.LogWarning($"[Model to Triangles] LOD {index} has no triangles and was skipped.");
@@ -733,6 +834,9 @@ namespace Assets.Scripts.Tools.Editor
                 Measure(triangle.Node, triangle.A);
                 Measure(triangle.Node, triangle.B);
                 Measure(triangle.Node, triangle.C);
+
+                if (triangle.IsQuad)
+                    Measure(triangle.Node, triangle.D);
             }
 
             if (!hasBounds)

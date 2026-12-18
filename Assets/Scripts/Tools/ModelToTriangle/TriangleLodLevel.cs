@@ -22,6 +22,8 @@ namespace Assets.Scripts.Tools.ModelToTriangle
         public bool MergeRegions = true;
 
         public bool DoubleSided;
+
+        public bool UseQuads = true;
     }
 }
 #endif
