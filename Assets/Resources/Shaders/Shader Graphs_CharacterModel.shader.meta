@@ -1,0 +1,12 @@
+fileFormatVersion: 2
+guid: ea84e4a341ddbc04c9a4ba658425c809
+timeCreated: 1797270647
+licenseType: Free
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures: []
+  nonModifiableTextures:
+  - _HDRPLit_9ccede5c759f47328be7a7de0be3904b_DetailMap_913208011_Texture2D: {fileID: 0}
+  userData:
+  assetBundleName:
+  assetBundleVariant:

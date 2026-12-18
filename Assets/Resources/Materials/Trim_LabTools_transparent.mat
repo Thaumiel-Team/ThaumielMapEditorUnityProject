@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Trim_LabTools_transparent
-  m_Shader: {fileID: 0}
+  m_Shader: {fileID: 4800000, guid: 8ceef97e22b7b144b87e5bad03ed28b1, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -40,7 +40,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _BaseColorMap:
-        m_Texture: {fileID: 2800000, guid: f67c213513adc7d40b007fe0db870b13, type: 3}
+        m_Texture: {fileID: 2800000, guid: 1ce3581b24d08b549b1f5654349771cb, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _BentNormalMap:
@@ -76,15 +76,15 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _MainTex:
-        m_Texture: {fileID: 2800000, guid: f67c213513adc7d40b007fe0db870b13, type: 3}
+        m_Texture: {fileID: 2800000, guid: 1ce3581b24d08b549b1f5654349771cb, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _MaskMap:
-        m_Texture: {fileID: 2800000, guid: 10bc6b98cd6b3a94dba35e6ef9b977d4, type: 3}
+        m_Texture: {fileID: 2800000, guid: 20dad3743cab5ce45ae2ebb434fd6066, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _NormalMap:
-        m_Texture: {fileID: 2800000, guid: 16bb2ae229332854b960df86221110cf, type: 3}
+        m_Texture: {fileID: 2800000, guid: 73091ee18c60f23478c45f21cd3480e2, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _NormalMapOS:

@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Atlas_ServerPaperStack
-  m_Shader: {fileID: 0}
+  m_Shader: {fileID: 4800000, guid: 8ceef97e22b7b144b87e5bad03ed28b1, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -37,7 +37,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _BaseColorMap:
-        m_Texture: {fileID: 2800000, guid: b390ef81c3985b64380916d414e5d4fb, type: 3}
+        m_Texture: {fileID: 2800000, guid: 927bdfed992f517419e7d9544a9a4c1a, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _BentNormalMap:
@@ -73,15 +73,15 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _MainTex:
-        m_Texture: {fileID: 2800000, guid: b390ef81c3985b64380916d414e5d4fb, type: 3}
+        m_Texture: {fileID: 2800000, guid: 927bdfed992f517419e7d9544a9a4c1a, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _MaskMap:
-        m_Texture: {fileID: 2800000, guid: 20ce051f836a22543ae938dedc4d0771, type: 3}
+        m_Texture: {fileID: 2800000, guid: 3c98d5eb3a213c84f912ee5b9dbe4175, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _NormalMap:
-        m_Texture: {fileID: 2800000, guid: 1327c958a83444042851e7899cd708dc, type: 3}
+        m_Texture: {fileID: 2800000, guid: 25e01c4894c9fe248813d8eb0a3346f8, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _NormalMapOS:

@@ -502,3 +502,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Components.Objects.TeslaObject
   <Static>k__BackingField: 0
   <MovementSmoothing>k__BackingField: 0
+  TriggerRange: 0
+  IdleRange: 0
+  WindupTime: 0
+  CooldownTime: 0

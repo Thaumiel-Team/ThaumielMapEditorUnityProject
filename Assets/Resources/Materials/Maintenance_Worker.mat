@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Maintenance_Worker
-  m_Shader: {fileID: 0}
+  m_Shader: {fileID: 4800000, guid: 8ceef97e22b7b144b87e5bad03ed28b1, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -37,7 +37,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _BaseColorMap:
-        m_Texture: {fileID: 2800000, guid: 7c03a6002e5594d4ab25790310b442c6, type: 3}
+        m_Texture: {fileID: 2800000, guid: 55768305b1c9be4419faaf8007a7a1f8, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _BentNormalMap:
@@ -73,15 +73,15 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _MainTex:
-        m_Texture: {fileID: 2800000, guid: 7c03a6002e5594d4ab25790310b442c6, type: 3}
+        m_Texture: {fileID: 2800000, guid: 55768305b1c9be4419faaf8007a7a1f8, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _MaskMap:
-        m_Texture: {fileID: 2800000, guid: 1efe8f1d3e3631140bc9329877ed8dbd, type: 3}
+        m_Texture: {fileID: 2800000, guid: 3da91a8fb318ae046ac0612b91bf7d39, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _NormalMap:
-        m_Texture: {fileID: 2800000, guid: f22103a173de85d4092a9281fd5a371f, type: 3}
+        m_Texture: {fileID: 2800000, guid: a11825becac2d85479933ca2285103c8, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _NormalMapOS:

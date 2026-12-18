@@ -76,6 +76,9 @@ namespace Assets.Scripts.Components.Objects
         [Tooltip("If enabled, this pickup will spawn infinitely.")]
         public bool IsInfinite;
 
+        [Tooltip("If enabled, This pickup will have gravity.")]
+        public bool Gravity = true;
+
         public override ObjectType ObjectType => ObjectType.Pickup;
 
 #if TME_ITEMREF
@@ -138,7 +141,8 @@ namespace Assets.Scripts.Components.Objects
                 ["ItemToSpawn"] = ItemToSpawn,
                 ["SpawnPercentage"] = SpawnPercentage,
                 ["MaxAmount"] = MaxAmount,
-                ["IsInfinite"] = IsInfinite
+                ["IsInfinite"] = IsInfinite,
+                ["Gravity"] = Gravity
             };
         }
 
@@ -150,6 +154,7 @@ namespace Assets.Scripts.Components.Objects
             SpawnPercentage = Properties.TryGetValue("SpawnPercentage", out object spawnPercentage) ? Convert.ToSingle(spawnPercentage) : default;
             MaxAmount = Properties.TryGetValue("MaxAmount", out object maxAmount) ? Convert.ToUInt32(maxAmount) : default;
             IsInfinite = Properties.TryGetValue("IsInfinite", out object isInfinite) && Convert.ToBoolean(isInfinite);
+            Gravity = Properties.TryGetValue("Gravity", out object grav) && Convert.ToBoolean(grav);
 
 #if TME_ITEMREF
             RefreshItemPreview();

@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: dc8e6166878ade849ac0cc16a73cd539
+timeCreated: 1797270647
+licenseType: Free
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures: []
+  nonModifiableTextures:
+  - _SampleTexture2D_219fd58d419c4cfd914e1956e1927c60_Texture_1_Texture2D: {fileID: 2800000, guid: b7016336b6d4e8d46bc6dc6beade40f7, type: 3}
+  - _SampleTexture2D_59f5e65b197d435ba18f41edc4c6d125_Texture_1_Texture2D: {fileID: 2800000, guid: c881738e34e049c4686e9f24e39b3b0a, type: 3}
+  - _SampleTexture2D_960925f5a8df4bc79339e7e5db6f2deb_Texture_1_Texture2D: {fileID: 2800000, guid: 8e4ac336dd3a38144af3d57dcae96704, type: 3}
+  userData:
+  assetBundleName:
+  assetBundleVariant:

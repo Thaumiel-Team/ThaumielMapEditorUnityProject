@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: PouchLong_guard
-  m_Shader: {fileID: 0}
+  m_Shader: {fileID: 4800000, guid: ea84e4a341ddbc04c9a4ba658425c809, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -36,7 +36,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
       _BaseColorMap:
-        m_Texture: {fileID: 2800000, guid: 15a2001826a16d844b7aa6dc7f8e4f04, type: 3}
+        m_Texture: {fileID: 2800000, guid: 2a6471b13f59c5b4098fc92272c0d0bc, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _EmissionMap:
@@ -48,11 +48,11 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _MaskMap:
-        m_Texture: {fileID: 2800000, guid: a11032346792a1743b0e9edc767120c0, type: 3}
+        m_Texture: {fileID: 2800000, guid: 4b383c48aca99af4eb9af4f420f8249d, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       _NormalMap:
-        m_Texture: {fileID: 2800000, guid: afd13b843e17fd7409e809833df9365c, type: 3}
+        m_Texture: {fileID: 2800000, guid: 4e60165b0d1cbc740a304ff3f579234e, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
       unity_Lightmaps:
