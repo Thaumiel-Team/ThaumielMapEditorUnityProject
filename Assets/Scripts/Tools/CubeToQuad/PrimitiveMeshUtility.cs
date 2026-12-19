@@ -249,7 +249,7 @@ namespace Assets.Scripts.Tools.CubeToQuad
 
         public static (Vector3 Position, Vector3 Rotation, Vector3 Scale) GetQuadTransform(Transform primitive, in PrimitiveQuad quad, bool underAnchor)
         {
-            Quaternion rotation = Quaternion.LookRotation(quad.Normal, quad.HeightAxis);
+            Quaternion rotation = Quaternion.LookRotation(-quad.Normal, quad.HeightAxis);
 
             if (underAnchor)
                 return (quad.Center, rotation.eulerAngles, new Vector3(quad.Width, quad.Height, 1f));

@@ -79,7 +79,7 @@ namespace Assets.Scripts.Tools.CubeToQuad
             Vector3 localScale = cube.localScale;
             Vector3 localCenter = Vector3.Scale(info.Normal * 0.5f, localScale);
             Vector3 position = cube.localPosition + cube.localRotation * localCenter;
-            Quaternion rotation = cube.localRotation * Quaternion.LookRotation(info.Normal, info.Up);
+            Quaternion rotation = cube.localRotation * Quaternion.LookRotation(-info.Normal, info.Up);
             float width = Mathf.Abs(Vector3.Dot(localScale, info.WidthAxis));
             float height = Mathf.Abs(Vector3.Dot(localScale, info.HeightAxis));
             return (position, rotation.eulerAngles, new Vector3(width, height, 1f));
@@ -87,7 +87,7 @@ namespace Assets.Scripts.Tools.CubeToQuad
 
         public static (Vector3 Position, Vector3 Rotation, Vector3 Scale) GetQuadTransformUnderCubeAnchor(CubeFaceInfo info)
         {
-            Quaternion rotation = Quaternion.LookRotation(info.Normal, info.Up);
+            Quaternion rotation = Quaternion.LookRotation(-info.Normal, info.Up);
             return (info.Normal * 0.5f, rotation.eulerAngles, Vector3.one);
         }
 
